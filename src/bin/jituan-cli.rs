@@ -61,7 +61,7 @@ async fn main() -> anyhow::Result<()> {
     let save_dir_str = save_dir.to_string_lossy().to_string();
 
     // ==========================================
-    // 分流 1：P2P 下载
+    // 分流 1：P2P 下载 (CLI 内嵌)
     // ==========================================
     if task::is_p2p_url(&raw_url) {
         #[cfg(feature = "p2p")]

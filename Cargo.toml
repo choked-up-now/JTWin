@@ -1,21 +1,29 @@
 [package]
 name = "jituan"
-version = "0.11.1"
+version = "0.12.0"
 edition = "2024"
 
 [lib]
 name = "jituan_core"
 path = "src/lib.rs"
 
-[[bin]]
-name = "jituan-cli"
-path = "src/bin/jituan-cli.rs"
-required-features = ["cli"]
-
+# 主程序 GUI (纯 HTTP)
 [[bin]]
 name = "jituan-gui"
 path = "src/bin/jituan-gui.rs"
 required-features = ["gui"]
+
+# 独立插件：P2P 引擎
+[[bin]]
+name = "jituan-p2p"
+path = "src/bin/jituan-p2p.rs"
+required-features = ["p2p"]
+
+# 命令行版
+[[bin]]
+name = "jituan-cli"
+path = "src/bin/jituan-cli.rs"
+required-features = ["cli"]
 
 [dependencies]
 anyhow = "1.0.104"
@@ -33,18 +41,16 @@ regex = "1.11"
 percent-encoding = "2.3"
 sys-locale = "0.3"
 
-# 可选依赖 (GUI/CLI)
+# 可选依赖
 clap = { version = "4.5", features = ["derive"], optional = true }
 eframe = { version = "0.28", optional = true }
-
-# 可选依赖 (P2P 核心)
 librqbit = { version = "9.1", optional = true }
 
 [features]
 default = []
-cli = ["dep:clap"]
 gui = ["dep:eframe"]
-p2p = ["dep:librqbit"]
+cli = ["dep:clap"]
+p2p = ["dep:librqbit", "dep:clap"]
 full = ["cli", "gui", "p2p"]
 
 [profile.release]

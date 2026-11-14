@@ -8,7 +8,7 @@ pub mod core {
     pub mod i18n;
     pub mod action;
     pub mod task;
-    pub mod settings; // 新增
+    pub mod settings;
     
     #[cfg(feature = "p2p")]
     pub mod torrent;
