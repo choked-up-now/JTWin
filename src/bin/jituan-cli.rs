@@ -124,6 +124,8 @@ async fn main() -> anyhow::Result<()> {
         println!("发现未完成任务，正在读取断点 (.jtdl)...");
         let t = storage::load_task(&meta_path).await?;
         println!("已恢复进度: {:.2}%", t.progress());
+        // 恢复路径同样占用调度配额，需与底部 unregister_task 配对
+        scheduler.register_task();
         Arc::new(Mutex::new(t))
     } else {
         let res = client.get(&url).header("Range", "bytes=0-0").send().await?;
@@ -170,7 +172,9 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
-    engine::download_task(task_arc, client, 4, args.connections.max(4)).await?;
+    let dl_result = engine::download_task(task_arc, client, 4, args.connections.max(4)).await;
+    scheduler.unregister_task();
+    dl_result?;
 
     let _ = monitor.await;
     if meta_path.exists() { let _ = tokio::fs::remove_file(meta_path).await; }

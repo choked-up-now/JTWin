@@ -1,3 +1,4 @@
+pub mod manager;
 use crate::core::action::ActionManager;
 use anyhow::{bail, Result};
 use std::path::Path;

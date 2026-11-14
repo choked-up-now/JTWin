@@ -9,7 +9,8 @@ pub mod core {
     pub mod action;
     pub mod task;
     pub mod settings;
-    
+    pub mod ipc;
+
     #[cfg(feature = "p2p")]
     pub mod torrent;
 }
