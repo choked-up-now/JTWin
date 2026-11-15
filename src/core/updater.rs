@@ -16,7 +16,7 @@ struct AtomGitAsset {
 }
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
-// 【已修改】仓库名为 JTWin
+// 仓库名为 JTWin
 const UPDATE_API_URL: &str = "https://api.atomgit.com/api/v5/repos/choked-up-now/JTWin/releases";
 
 pub async fn check_update(allow_alpha: bool) -> Result<Option<(String, String)>> {
@@ -76,18 +76,14 @@ pub async fn download_and_install(url: &str) -> Result<()> {
         use std::os::windows::process::CommandExt;
         let mut cmd = std::process::Command::new(&path);
         
-        cmd.args([
-            "/SILENT", 
-            "/CLOSEAPPLICATIONS", 
-            "/SUPPRESSMSGBOXES",
-            "/MERGETASKS=\"!desktopicon\""
-        ]);
+        // 【核心修改】NSIS 的静默安装参数是 /S
+        cmd.arg("/S");
         
         cmd.stdout(std::process::Stdio::null());
         cmd.stderr(std::process::Stdio::null());
         cmd.stdin(std::process::Stdio::null());
 
-        cmd.creation_flags(0x08000000 | 0x00000008); 
+        cmd.creation_flags(0x08000000 | 0x00000008); // CREATE_NO_WINDOW | DETACHED_PROCESS
         let _ = cmd.spawn();
     }
 
