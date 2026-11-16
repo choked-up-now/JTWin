@@ -33,7 +33,9 @@ pub async fn check_update(allow_alpha: bool) -> Result<Option<(String, String)>>
         return Ok(None);
     }
 
-    let releases: Vec<AtomGitRelease> = resp.json().await?;
+    // 【修改点】去掉 reqwest 的 json feature 后，手动使用 serde_json 解析
+    let text = resp.text().await?;
+    let releases: Vec<AtomGitRelease> = serde_json::from_str(&text)?;
     
     let current_ver = Version::parse(CURRENT_VERSION)?;
     let mut best_ver = current_ver.clone();
@@ -76,7 +78,7 @@ pub async fn download_and_install(url: &str) -> Result<()> {
         use std::os::windows::process::CommandExt;
         let mut cmd = std::process::Command::new(&path);
         
-        // 【核心修改】NSIS 的静默安装参数是 /S
+        // NSIS 的静默安装参数是 /S
         cmd.arg("/S");
         
         cmd.stdout(std::process::Stdio::null());

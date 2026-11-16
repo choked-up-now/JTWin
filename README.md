@@ -1,6 +1,6 @@
 # 汲湍 (JiTuan)
 
-[![Version](https://img.shields.io/badge/version-0.14.0-blue.svg)](https://atomgit.com/choked-up-now/JTWin/releases)
+[![Version](https://img.shields.io/badge/version-0.14.1-blue.svg)](https://atomgit.com/choked-up-now/JTWin/releases)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-green.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows-lightgrey.svg)]()
 [![Language](https://img.shields.io/badge/language-Rust-orange.svg)](https://www.rust-lang.org/)
@@ -10,7 +10,7 @@
 
 ## 核心特性
 
-- **极限微内核**：`jituan.exe` 剥离了一切非必要依赖，甚至不包含具体网络协议的实现。通过开启 `lto = "fat"` 与 `opt-level = "z"`，主程序体积被极限压缩至仅 **2.16 MB**（无任何外部运行时）。
+- **极限微内核**：`jituan.exe` 剥离了一切非必要依赖，甚至不包含具体网络协议的实现。通过开启 `lto = "fat"`、`opt-level = "z"` 以及裁剪底层异步库依赖，主程序体积被极限压缩至仅 **1.97 MB**（无任何外部运行时）。
 - **万物皆插件**：P2P、FTP、甚至图形界面（GUI）统统作为独立进程运行。主程序只负责拉起它们，并通过标准输入输出（stdout）和本地 TCP 解析 JSON 协议。
 - **绝对的崩溃隔离**：任何插件（如磁力链解析导致的内存溢出、或 GUI 渲染卡死）发生崩溃，都不会影响主程序在后台默默下载。
 - **后台驻留**：关掉 GUI 窗口不会中断下载，主程序会在后台继续工作，并在无 GUI 连接 30 秒后自动安全退出。

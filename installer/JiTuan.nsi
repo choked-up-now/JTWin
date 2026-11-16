@@ -6,7 +6,7 @@
 !include "Sections.nsh"
 
 ; ==================== 基础信息 ====================
-!define APP_VERSION "0.14.0"
+!define APP_VERSION "0.14.1"
 !define APP_EXE "jituan.exe"
 !define PUBLISHER "choked-up-now"
 !define APP_URL "https://atomgit.com/choked-up-now/JTWin"
