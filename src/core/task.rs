@@ -1,11 +1,19 @@
 pub mod manager;
+
 use crate::core::action::ActionManager;
 use anyhow::{bail, Result};
 use std::path::Path;
 
-/// 智能识别链接类型（HTTP / P2P）
-pub fn is_p2p_url(url: &str) -> bool {
-    url.starts_with("magnet:") || url.ends_with(".torrent")
+/// 统一识别链接类型，决定使用哪个引擎
+/// 返回 None 代表走内置的 HTTP 引擎，返回 Some("xxx") 代表拉起对应的插件
+pub fn determine_engine(url: &str) -> Option<&'static str> {
+    if url.starts_with("magnet:") || url.ends_with(".torrent") {
+        Some("p2p")
+    } else if url.starts_with("ftp://") || url.starts_with("ftps://") {
+        Some("ftp")
+    } else {
+        None
+    }
 }
 
 /// 统一的下载后动作执行

@@ -1,26 +1,31 @@
 [package]
 name = "jituan"
-version = "0.13.1"
+version = "0.14.0"
 edition = "2024"
+license = "AGPL-3.0-only"
 
 [lib]
 name = "jituan_core"
 path = "src/lib.rs"
 
+# 主程序（headless）：IPC 服务端 + 任务调度核心
 [[bin]]
 name = "jituan"
 path = "src/bin/jituan.rs"
 
+# GUI 插件
 [[bin]]
 name = "jituan-gui"
 path = "src/bin/jituan-gui.rs"
 required-features = ["gui"]
 
+# P2P 引擎插件
 [[bin]]
 name = "jituan-p2p"
 path = "src/bin/jituan-p2p.rs"
 required-features = ["p2p"]
 
+# 命令行前端
 [[bin]]
 name = "jituan-cli"
 path = "src/bin/jituan-cli.rs"
@@ -55,6 +60,8 @@ p2p = ["dep:librqbit", "dep:clap"]
 full = ["cli", "gui", "p2p"]
 
 [profile.release]
-lto = true
+lto = "fat"
 codegen-units = 1
-opt-level = 3
+opt-level = "z"
+strip = true
+panic = "abort"

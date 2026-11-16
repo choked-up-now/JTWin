@@ -2,7 +2,6 @@ use serde::{Deserialize, Serialize};
 
 pub const PROTOCOL_VERSION: u32 = 1;
 
-/// GUI → 主程序
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum Command {
@@ -14,8 +13,10 @@ pub enum Command {
         filename: String,
         use_mirror: bool,
     },
-    StartP2P {
+    // 【合并】不再区分 P2P 或 FTP，统一派发给插件
+    StartPlugin {
         task_id: String,
+        engine: String, // "p2p" 或 "ftp"
         url: String,
         dir: String,
     },
@@ -25,7 +26,6 @@ pub enum Command {
     Shutdown,
 }
 
-/// 主程序 → GUI
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Event {

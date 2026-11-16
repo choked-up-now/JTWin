@@ -412,7 +412,7 @@ impl eframe::App for JituanApp {
                             let url_res = ui.add_sized(
                                 [input_width, 28.0],
                                 egui::TextEdit::singleline(&mut self.url)
-                                    .hint_text("HTTP / Magnet"),
+                                    .hint_text("HTTP / Magnet / FTP"),
                             );
                             ui.end_row();
                             if url_res.changed() {
@@ -512,9 +512,11 @@ impl eframe::App for JituanApp {
                             s.action_message = None;
                         }
 
-                        let cmd = if task::is_p2p_url(&raw_url) {
-                            Command::StartP2P {
+                        // 【合并同类项】协议识别路由
+                        let cmd = if let Some(eng) = task::determine_engine(&raw_url) {
+                            Command::StartPlugin {
                                 task_id: task_id.clone(),
+                                engine: eng.to_string(),
                                 url: raw_url,
                                 dir: self.save_dir.clone(),
                             }
@@ -555,6 +557,7 @@ impl eframe::App for JituanApp {
             egui::Frame::group(ui.style())
                 .inner_margin(egui::Margin::same(15.0))
                 .show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
                     let Some(view) = snapshot else {
                         ui.label(self.i18n.t("status.ready"));
                         return;

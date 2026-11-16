@@ -12,21 +12,21 @@ use tokio::sync::{broadcast, Mutex};
 
 enum TaskHandle {
     Http(tokio::task::JoinHandle<()>),
-    P2P(tokio::task::JoinHandle<()>),
+    Plugin(tokio::task::JoinHandle<()>),
 }
 
 pub struct TaskManager {
     tasks: Mutex<HashMap<String, TaskHandle>>,
     event_tx: broadcast::Sender<Event>,
-    p2p_plugin_path: PathBuf,
+    exe_dir: PathBuf,
 }
 
 impl TaskManager {
-    pub fn new(event_tx: broadcast::Sender<Event>, p2p_plugin_path: PathBuf) -> Self {
+    pub fn new(event_tx: broadcast::Sender<Event>, exe_dir: PathBuf) -> Self {
         Self {
             tasks: Mutex::new(HashMap::new()),
             event_tx,
-            p2p_plugin_path,
+            exe_dir,
         }
     }
 
@@ -201,12 +201,26 @@ impl TaskManager {
         Ok(Arc::new(Mutex::new(t)))
     }
 
-    pub async fn start_p2p(&self, task_id: String, url: String, dir: String) -> Result<()> {
-        if !self.p2p_plugin_path.exists() {
-            bail!("P2P 插件未安装，请重新运行安装程序并勾选 P2P 引擎");
+    /// 【合并】通用插件启动方法
+    pub async fn start_plugin(
+        &self,
+        task_id: String,
+        engine: &str,
+        url: String,
+        dir: String,
+    ) -> Result<()> {
+        let exe_name = if cfg!(windows) {
+            format!("jituan-{}.exe", engine)
+        } else {
+            format!("jituan-{}", engine)
+        };
+        
+        let plugin_path = self.exe_dir.join(exe_name);
+        if !plugin_path.exists() {
+            bail!("{} 插件未安装，请重新运行安装程序", engine);
         }
 
-        let mut child = tokio::process::Command::new(&self.p2p_plugin_path)
+        let mut child = tokio::process::Command::new(&plugin_path)
             .arg("--url").arg(&url)
             .arg("--dir").arg(&dir)
             .arg("--task-id").arg(&task_id)
@@ -214,7 +228,7 @@ impl TaskManager {
             .stderr(Stdio::null())
             .kill_on_drop(true)
             .spawn()
-            .context("启动 P2P 插件失败")?;
+            .with_context(|| format!("启动 {} 插件失败", engine))?;
 
         let stdout = child
             .stdout
@@ -241,49 +255,23 @@ impl TaskManager {
                         let Ok(v) = serde_json::from_str::<serde_json::Value>(l) else {
                             continue;
                         };
-                        let kind = v
-                            .get("event")
-                            .and_then(|x| x.as_str())
-                            .unwrap_or("progress");
-                        let ev_tid = v
-                            .get("task_id")
-                            .and_then(|x| x.as_str())
-                            .unwrap_or(&tid)
-                            .to_string();
+                        let kind = v.get("event").and_then(|x| x.as_str()).unwrap_or("progress");
+                        let ev_tid = v.get("task_id").and_then(|x| x.as_str()).unwrap_or(&tid).to_string();
                         match kind {
                             "done" => {
-                                let path = v
-                                    .get("path")
-                                    .and_then(|x| x.as_str())
-                                    .unwrap_or(&dir_for_done)
-                                    .to_string();
+                                let path = v.get("path").and_then(|x| x.as_str()).unwrap_or(&dir_for_done).to_string();
                                 let _ = event_tx.send(Event::Done { task_id: ev_tid, path });
                                 got_terminal = true;
                             }
                             "error" => {
-                                let error = v
-                                    .get("error")
-                                    .and_then(|x| x.as_str())
-                                    .unwrap_or("P2P 引擎内部错误")
-                                    .to_string();
+                                let error = v.get("error").and_then(|x| x.as_str()).unwrap_or("插件内部错误").to_string();
                                 let _ = event_tx.send(Event::Failed { task_id: ev_tid, error });
                                 got_terminal = true;
                             }
                             _ => {
-                                let progress = v
-                                    .get("progress")
-                                    .and_then(|x| x.as_f64())
-                                    .unwrap_or(0.0) as f32;
-                                let status = v
-                                    .get("status")
-                                    .and_then(|x| x.as_str())
-                                    .unwrap_or("")
-                                    .to_string();
-                                let _ = event_tx.send(Event::Progress {
-                                    task_id: ev_tid,
-                                    progress,
-                                    status,
-                                });
+                                let progress = v.get("progress").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
+                                let status = v.get("status").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                                let _ = event_tx.send(Event::Progress { task_id: ev_tid, progress, status });
                             }
                         }
                     }
@@ -295,28 +283,19 @@ impl TaskManager {
             if !got_terminal {
                 match exit {
                     Ok(s) if s.success() => {
-                        let _ = event_tx.send(Event::Done {
-                            task_id: tid,
-                            path: dir_for_done,
-                        });
+                        let _ = event_tx.send(Event::Done { task_id: tid, path: dir_for_done });
                     }
                     Ok(s) => {
-                        let _ = event_tx.send(Event::Failed {
-                            task_id: tid,
-                            error: format!("P2P 插件退出码 {:?}", s.code()),
-                        });
+                        let _ = event_tx.send(Event::Failed { task_id: tid, error: format!("插件退出码 {:?}", s.code()) });
                     }
                     Err(e) => {
-                        let _ = event_tx.send(Event::Failed {
-                            task_id: tid,
-                            error: e.to_string(),
-                        });
+                        let _ = event_tx.send(Event::Failed { task_id: tid, error: e.to_string() });
                     }
                 }
             }
         });
 
-        self.tasks.lock().await.insert(task_id, TaskHandle::P2P(handle));
+        self.tasks.lock().await.insert(task_id, TaskHandle::Plugin(handle));
         Ok(())
     }
 
@@ -328,7 +307,7 @@ impl TaskManager {
         let mut map = self.tasks.lock().await;
         for (_, h) in map.drain() {
             match h {
-                TaskHandle::Http(j) | TaskHandle::P2P(j) => j.abort(),
+                TaskHandle::Http(j) | TaskHandle::Plugin(j) => j.abort(),
             }
         }
     }

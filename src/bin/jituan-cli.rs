@@ -63,7 +63,7 @@ async fn main() -> anyhow::Result<()> {
     // ==========================================
     // 分流 1：P2P 下载 (CLI 内嵌)
     // ==========================================
-    if task::is_p2p_url(&raw_url) {
+    if task::determine_engine(&raw_url) == Some("p2p") {
         #[cfg(feature = "p2p")]
         {
             println!("🌊 汲湍 P2P 引擎启动");

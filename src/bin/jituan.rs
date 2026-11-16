@@ -19,7 +19,6 @@ const IDLE_EXIT_GRACE: Duration = Duration::from_secs(30);
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    // 捕获启动阶段的错误，防止 windows_subsystem = "windows" 导致静默失败无感知
     if let Err(e) = run().await {
         let mut log_path = dirs::config_dir().unwrap_or_else(|| std::env::current_dir().unwrap());
         log_path.push("JiTuan");
@@ -34,7 +33,6 @@ async fn main() -> Result<()> {
 async fn run() -> Result<()> {
     let no_gui = std::env::args().any(|a| a == "--no-gui");
 
-    // 若已有主程序在跑，拉起 GUI 后退出
     if let Some(addr) = read_endpoint_file() {
         if TcpStream::connect(addr).await.is_ok() {
             if !no_gui {
@@ -56,7 +54,14 @@ async fn run() -> Result<()> {
     }
 
     let (event_tx, _) = broadcast::channel::<Event>(256);
-    let manager = Arc::new(TaskManager::new(event_tx.clone(), p2p_plugin_path()?));
+    
+    // 【修改】初始化 TaskManager 时传入 exe_dir
+    let exe_dir = std::env::current_exe()?
+        .parent()
+        .context("无法获取程序目录")?
+        .to_path_buf();
+    let manager = Arc::new(TaskManager::new(event_tx.clone(), exe_dir));
+
     let active_connections = Arc::new(AtomicUsize::new(0));
     let last_disconnect = Arc::new(Mutex::new(Instant::now()));
     let mut shutdown = false;
@@ -70,16 +75,12 @@ async fn run() -> Result<()> {
                 let conns = active_connections.clone();
                 let last_disc = last_disconnect.clone();
                 tokio::spawn(async move {
-                    if let Err(_e) = handle_connection(stream, manager, event_tx).await {
-                        // 连接处理错误静默忽略
-                    }
+                    if let Err(_e) = handle_connection(stream, manager, event_tx).await {}
                     conns.fetch_sub(1, Ordering::SeqCst);
                     *last_disc.lock().await = Instant::now();
                 });
             }
-            Ok(Err(_)) => {
-                break;
-            }
+            Ok(Err(_)) => break,
             Err(_) => {
                 if active_connections.load(Ordering::SeqCst) == 0 {
                     let last = *last_disconnect.lock().await;
@@ -104,7 +105,6 @@ async fn handle_connection(
     let (rh, mut wh) = stream.into_split();
     let mut reader = BufReader::new(rh);
 
-    // 握手阶段：超时 + 单独回 Fatal（不走 broadcast，避免误伤其他 GUI）
     let hello = tokio::time::timeout(HANDSHAKE_TIMEOUT, read_command(&mut reader)).await;
     let hello_ok = matches!(
         hello,
@@ -132,25 +132,16 @@ async fn handle_connection(
     wh.write_all(b"\n").await?;
     wh.flush().await?;
 
-    // 握手成功后：订阅 broadcast，把事件转发给这个 GUI
     let mut rx = event_tx.subscribe();
     let writer = tokio::spawn(async move {
         let mut w = wh;
         loop {
             match rx.recv().await {
                 Ok(ev) => {
-                    let Ok(line) = serde_json::to_string(&ev) else {
-                        continue;
-                    };
-                    if w.write_all(line.as_bytes()).await.is_err() {
-                        break;
-                    }
-                    if w.write_all(b"\n").await.is_err() {
-                        break;
-                    }
-                    if w.flush().await.is_err() {
-                        break;
-                    }
+                    let Ok(line) = serde_json::to_string(&ev) else { continue; };
+                    if w.write_all(line.as_bytes()).await.is_err() { break; }
+                    if w.write_all(b"\n").await.is_err() { break; }
+                    if w.flush().await.is_err() { break; }
                 }
                 Err(broadcast::error::RecvError::Lagged(_)) => continue,
                 Err(_) => break,
@@ -158,7 +149,6 @@ async fn handle_connection(
         }
     });
 
-    // 命令循环：收到 Shutdown 直接退出进程，其余走 dispatch
     loop {
         match read_command(&mut reader).await {
             Ok(Some(cmd)) => {
@@ -167,9 +157,7 @@ async fn handle_connection(
                     std::process::exit(0);
                 }
                 if let Err(e) = dispatch(cmd, &manager, &event_tx).await {
-                    let _ = event_tx.send(Event::Fatal {
-                        error: e.to_string(),
-                    });
+                    let _ = event_tx.send(Event::Fatal { error: e.to_string() });
                 }
             }
             _ => break,
@@ -188,28 +176,16 @@ async fn dispatch(
     match cmd {
         Command::Hello { .. } => {}
         Command::StartDownload {
-            task_id,
-            url,
-            dir,
-            filename,
-            use_mirror,
+            task_id, url, dir, filename, use_mirror,
         } => {
-            if let Err(e) = manager
-                .start_http(task_id.clone(), url, dir, filename, use_mirror)
-                .await
-            {
-                let _ = event_tx.send(Event::Failed {
-                    task_id,
-                    error: e.to_string(),
-                });
+            if let Err(e) = manager.start_http(task_id.clone(), url, dir, filename, use_mirror).await {
+                let _ = event_tx.send(Event::Failed { task_id, error: e.to_string() });
             }
         }
-        Command::StartP2P { task_id, url, dir } => {
-            if let Err(e) = manager.start_p2p(task_id.clone(), url, dir).await {
-                let _ = event_tx.send(Event::Failed {
-                    task_id,
-                    error: e.to_string(),
-                });
+        // 【修改】统一处理 StartPlugin
+        Command::StartPlugin { task_id, engine, url, dir } => {
+            if let Err(e) = manager.start_plugin(task_id.clone(), &engine, url, dir).await {
+                let _ = event_tx.send(Event::Failed { task_id, error: e.to_string() });
             }
         }
         Command::RunPostAction { path } => {
@@ -257,11 +233,7 @@ fn endpoint_path() -> PathBuf {
 }
 
 fn read_endpoint_file() -> Option<SocketAddr> {
-    std::fs::read_to_string(endpoint_path())
-        .ok()?
-        .trim()
-        .parse()
-        .ok()
+    std::fs::read_to_string(endpoint_path()).ok()?.trim().parse().ok()
 }
 
 fn write_endpoint_file(addr: SocketAddr) -> Result<()> {
@@ -274,31 +246,14 @@ fn cleanup_endpoint_file() {
 }
 
 fn exe_dir() -> Result<PathBuf> {
-    Ok(std::env::current_exe()?
-        .parent()
-        .context("无法获取程序目录")?
-        .to_path_buf())
-}
-
-fn p2p_plugin_path() -> Result<PathBuf> {
-    Ok(exe_dir()?.join(if cfg!(windows) {
-        "jituan-p2p.exe"
-    } else {
-        "jituan-p2p"
-    }))
+    Ok(std::env::current_exe()?.parent().context("无法获取程序目录")?.to_path_buf())
 }
 
 fn launch_gui_plugin() -> Result<()> {
-    let path = exe_dir()?.join(if cfg!(windows) {
-        "jituan-gui.exe"
-    } else {
-        "jituan-gui"
-    });
+    let path = exe_dir()?.join(if cfg!(windows) { "jituan-gui.exe" } else { "jituan-gui" });
     if !path.exists() {
         bail!("找不到 GUI 插件 ({})，请重新安装", path.display());
     }
-    tokio::process::Command::new(path)
-        .spawn()
-        .context("拉起 GUI 插件失败")?;
+    tokio::process::Command::new(path).spawn().context("拉起 GUI 插件失败")?;
     Ok(())
 }
