@@ -2772,7 +2772,7 @@ dependencies = [
 
 [[package]]
 name = "jituan"
-version = "0.14.1"
+version = "0.14.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -2782,7 +2782,6 @@ dependencies = [
  "librqbit",
  "opener",
  "percent-encoding",
- "regex",
  "reqwest",
  "rfd",
  "semver",

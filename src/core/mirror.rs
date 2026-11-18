@@ -1,5 +1,4 @@
 use anyhow::Result;
-use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
@@ -54,24 +53,44 @@ pub fn save_mirrors(content: &str) -> Result<(), std::io::Error> {
     fs::write(path, content)
 }
 
+/// 极简通配符匹配（替代 regex 库）
+/// 支持单星号 * 匹配，返回 * 提取出的内容
+fn match_wildcard(url: &str, pattern: &str) -> Option<String> {
+    if let Some(star_idx) = pattern.find('*') {
+        let prefix = &pattern[..star_idx];
+        let suffix = &pattern[star_idx + 1..];
+        
+        if url.starts_with(prefix) && url.ends_with(suffix) {
+            let start = prefix.len();
+            let end = url.len() - suffix.len();
+            if start <= end {
+                return Some(url[start..end].to_string());
+            }
+        }
+        None
+    } else {
+        // 如果没有星号，则必须完全匹配
+        if url == pattern {
+            Some("".to_string())
+        } else {
+            None
+        }
+    }
+}
+
 pub async fn get_fastest_mirror(url: &str) -> String {
     let rules = get_mirrors();
     let mut candidates = vec![url.to_string()];
 
     for rule in rules {
-        let pattern = rule.target.replace("*", "(.*)");
-        if let Ok(re) = Regex::new(&format!("^{}$", pattern)) {
-            if let Some(caps) = re.captures(url) {
-                let dynamic_part = caps.get(1).map(|m| m.as_str()).unwrap_or("");
-                
-                for m in &rule.mirrors {
-                    let mirror_url = m.replace("*", dynamic_part);
-                    if !candidates.contains(&mirror_url) {
-                        candidates.push(mirror_url);
-                    }
+        if let Some(dynamic_part) = match_wildcard(url, &rule.target) {
+            for m in &rule.mirrors {
+                let mirror_url = m.replace("*", &dynamic_part);
+                if !candidates.contains(&mirror_url) {
+                    candidates.push(mirror_url);
                 }
-                break;
             }
+            break;
         }
     }
 

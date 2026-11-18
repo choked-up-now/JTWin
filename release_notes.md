@@ -1,20 +1,16 @@
+# 汲湍 v0.14.2 更新说明
 
-#### 2. `release_notes.md` 全文
-```markdown
-# 汲湍 v0.14.1 更新说明
+本次更新是 Iteration 2 的第二阶段，我们继续向底层依赖开刀，追求极致的轻量化。
 
-本次更新是 Iteration 2 的第一阶段，我们向极致性能与体积迈出了坚实的一步。同时修复了底层依赖精简带来的兼容性问题。
-
-## 依赖深度裁剪
-- **Tokio 模块精简**：移除了原先的 `full` 特性，精确定位至 `rt-multi-thread`、`net`、`io-util`、`fs`、`time`、`macros`、`sync` 和 `process` 模块，剔除了无用的信号处理与底层调度代码。
-- **Reqwest 瘦身**：去除了 `json` 和 `http2` 特性。自动更新模块（`updater.rs`）改为使用 `serde_json` 手动解析响应文本，从而避免了引入庞大的 HTTP/2 协议栈和 JSON 请求构建器。
+## 依赖深度剔除
+- **彻底移除 Regex 引擎**：在此前的版本中，为了实现镜像规则的 `*` 通配符匹配，我们引入了庞大的 `regex` 正则库（连带其底层的 `aho-corasick` 和 `memchr`）。在 v0.14.2 中，我们手写了极简的通配符解析算法，彻底移除了这套沉重的正则表达式引擎。
 
 ## 极限瘦身新突破
-在不断压榨编译器和依赖后，我们的主程序终于跌破 2MB 大关：
-- `jituan.exe` (主程序)：2.16 MB -> **1.97 MB**
-- `jituan-cli.exe` (CLI)：4.84 MB -> **4.66 MB**
-- `jituan-p2p.exe` (P2P)：4.66 MB -> **4.48 MB**
-- `jituan-gui.exe` (GUI)：**2.99 MB** (维持原体积，由于渲染引擎依赖无法进一步剥离)
+剔除 Regex 依赖后，主程序体积发生了断崖式暴跌，距离 1MB 大关仅一步之遥：
+- `jituan.exe` (主程序)：1.97 MB -> **1.06 MB**
+- `jituan-cli.exe` (CLI)：4.66 MB -> **4.65 MB**
+- `jituan-p2p.exe` (P2P)：4.48 MB (维持原体积)
+- `jituan-gui.exe` (GUI)：**2.99 MB** (维持原体积)
 
-## 下一步计划 (Iteration 2.2)
-- 引入全新的 `jituan-ftp.exe` 插件，原生支持 FTP/FTPS 协议。
+## 下一步计划 (Iteration 2.3)
+- 着手替换用于获取系统路径的 `dirs` 和语言识别的 `sys-locale`，向 1MB 以内发起最后冲击。
