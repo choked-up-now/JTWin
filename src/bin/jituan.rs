@@ -172,14 +172,14 @@ async fn dispatch(
     match cmd {
         Command::Hello { .. } => {}
         Command::StartDownload {
-            task_id, url, dir, filename, use_mirror,
+            task_id, url, dir, filename, use_mirror, expected_hash,
         } => {
-            if let Err(e) = manager.start_http(task_id.clone(), url, dir, filename, use_mirror).await {
+            if let Err(e) = manager.start_http(task_id.clone(), url, dir, filename, use_mirror, expected_hash).await {
                 let _ = event_tx.send(Event::Failed { task_id, error: e.to_string() });
             }
         }
-        Command::StartPlugin { task_id, engine, url, dir } => {
-            if let Err(e) = manager.start_plugin(task_id.clone(), &engine, url, dir).await {
+        Command::StartPlugin { task_id, engine, url, dir, expected_hash } => {
+            if let Err(e) = manager.start_plugin(task_id.clone(), &engine, url, dir, expected_hash).await {
                 let _ = event_tx.send(Event::Failed { task_id, error: e.to_string() });
             }
         }

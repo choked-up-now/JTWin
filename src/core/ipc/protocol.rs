@@ -12,13 +12,14 @@ pub enum Command {
         dir: String,
         filename: String,
         use_mirror: bool,
+        expected_hash: Option<String>,
     },
-    // 【合并】不再区分 P2P 或 FTP，统一派发给插件
     StartPlugin {
         task_id: String,
-        engine: String, // "p2p" 或 "ftp"
+        engine: String,
         url: String,
         dir: String,
+        expected_hash: Option<String>,
     },
     RunPostAction { path: String },
     CheckUpdate { allow_alpha: bool },
@@ -41,6 +42,7 @@ pub enum Event {
     Done {
         task_id: String,
         path: String,
+        hash_status: Option<HashStatus>,
     },
     Failed {
         task_id: String,
@@ -57,4 +59,11 @@ pub enum Event {
     Fatal {
         error: String,
     },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum HashStatus {
+    Verified { algorithm: String, hash: String },
+    Mismatch { expected: String, actual: String },
+    Unsupported { expected: String, error: String },
 }

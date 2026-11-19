@@ -2,7 +2,6 @@
 [System.Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
 
-# ==================== 模式选择 ====================
 $Mode = 0
 if ($args.Count -gt 0 -and $args[0] -match '^[1-5]$') {
     $Mode = [int]$args[0]
@@ -46,7 +45,6 @@ try {
     Write-Host " 汲湍 (JiTuan) Build & Release Pipeline" -ForegroundColor Cyan
     Write-Host "=========================================" -ForegroundColor Cyan
 
-    # 1. 提取版本号
     $cargoToml = Get-Content "Cargo.toml" -Raw
     $versionMatch = [regex]::Match($cargoToml, '(?m)^version\s*=\s*"(.*?)"')
     if (-not $versionMatch.Success) { throw "无法从 Cargo.toml 读取版本号 / Cannot read version" }
@@ -57,13 +55,11 @@ try {
     $releaseDir = "installer\JiTuan_Release"
     $exePath = "installer\Output\JiTuan_v${version}_Setup.exe"
 
-    # 清理旧产物
     if ($doBuild -and (Test-Path $releaseDir)) {
         Write-Host "[信息/Info] 清理历史产物 / Cleaning old artifacts..." -ForegroundColor Yellow
         Get-ChildItem "$releaseDir\*.exe" -ErrorAction SilentlyContinue | Remove-Item -Force
     }
 
-    # ==================== 2. 同步 .nsi 版本号 ====================
     if ($doPackage) {
         Write-Host "[信息/Info] 同步版本号到 NSIS 脚本 / Syncing version..." -ForegroundColor Yellow
         $nsiPath = "installer\JiTuan.nsi"
@@ -75,7 +71,6 @@ try {
         if (-not (Test-Path $releaseDir)) { New-Item -ItemType Directory -Path $releaseDir | Out-Null }
     }
 
-    # ==================== 3. 编译 ====================
     if ($doBuild) {
         Write-Host "`n[1/5] 正在编译 Release 版本 / Compiling Release build..." -ForegroundColor Yellow
 
@@ -104,19 +99,23 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "编译 FTP 插件失败 / FTP compilation failed!" }
         Copy-Item "D:\Rust\target\release\jituan-ftp.exe" -Destination "$releaseDir\" -Force
 
+        Write-Host "-> 编译 Hash 校验插件 / Compiling Hash Plugin..." -ForegroundColor Cyan
+        cargo build --release --features hash --bin jituan-hash
+        if ($LASTEXITCODE -ne 0) { throw "编译 Hash 插件失败 / Hash compilation failed!" }
+        Copy-Item "D:\Rust\target\release\jituan-hash.exe" -Destination "$releaseDir\" -Force
+
         Write-Host "`n[产物体积 / Artifact Sizes]" -ForegroundColor Cyan
         Get-ChildItem "$releaseDir\jituan*.exe" |
             Sort-Object Name |
             ForEach-Object { Write-Host ("  {0,-22} {1,8:N2} MB" -f $_.Name, ($_.Length / 1MB)) }
     } else {
         Write-Host "`n[1/5] 跳过编译 / Skipping build (Mode $Mode)" -ForegroundColor Yellow
-        $required = @("jituan.exe", "jituan-gui.exe", "jituan-cli.exe", "jituan-p2p.exe", "jituan-ftp.exe")
+        $required = @("jituan.exe", "jituan-gui.exe", "jituan-cli.exe", "jituan-p2p.exe", "jituan-ftp.exe", "jituan-hash.exe")
         foreach ($exe in $required) {
             if (-not (Test-Path "$releaseDir\$exe")) { throw "缺少产物 / Missing artifact: $releaseDir\$exe" }
         }
     }
 
-    # ==================== 4. 准备打包文件 ====================
     if ($doPackage) {
         Write-Host "`n[2/5] 正在准备打包文件 / Preparing files..." -ForegroundColor Yellow
         if (Test-Path "LICENSE") { Copy-Item "LICENSE" -Destination $releaseDir -Force }
@@ -125,7 +124,6 @@ try {
         Write-Host "`n[2/5] 跳过准备打包文件 / Skipping prepare files" -ForegroundColor Yellow
     }
 
-    # ==================== 5. NSIS 打包 ====================
     if ($doPackage) {
         Write-Host "`n[3/5] 正在调用 NSIS 生成安装包 / Invoking NSIS..." -ForegroundColor Yellow
         $makensisPath = "D:\NSIS\makensis.exe"
@@ -140,7 +138,6 @@ try {
         Write-Host "`n[3/5] 跳过打包 / Skipping packaging" -ForegroundColor Yellow
     }
 
-    # ==================== 6. 发版 ====================
     if ($doRelease) {
         if (-not (Test-Path $exePath)) { throw "找不到安装包 / Installer not found" }
 
@@ -167,7 +164,6 @@ try {
         Write-Host "`n[4/5] 跳过 Git 推送 / Skipping push" -ForegroundColor Yellow
     }
 
-    # ==================== 7. 创建 Release ====================
     if ($doRelease) {
         Write-Host "`n[5/5] 正在创建 AtomGit Release / Creating Release..." -ForegroundColor Yellow
 
@@ -225,7 +221,6 @@ try {
             }
         }
 
-        # 8. 上传附件
         $fileName = Split-Path $exePath -Leaf
         Write-Host "[信息/Info] 正在获取附件上传地址 / Getting upload URL..." -ForegroundColor Yellow
         $uploadUrlApi = "${apiBase}/repos/${repoOwner}/${repoName}/releases/${tag}/upload_url?file_name=${fileName}"

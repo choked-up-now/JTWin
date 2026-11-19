@@ -1,7 +1,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 use eframe::egui;
-use jituan_core::core::ipc::protocol::{Command, Event, PROTOCOL_VERSION};
+use jituan_core::core::ipc::protocol::{Command, Event, HashStatus, PROTOCOL_VERSION};
 use jituan_core::core::{engine, i18n::I18n, mirror, paths, settings, task, updater};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -20,6 +20,7 @@ struct TaskView {
     state: TaskUiState,
     path: Option<String>,
     error: Option<String>,
+    hash_result: Option<HashStatus>,
 }
 
 #[derive(Clone, Default, PartialEq)]
@@ -45,6 +46,7 @@ struct JituanApp {
     url: String,
     save_dir: String,
     file_name: String,
+    hash_input: String,
     use_mirror: bool,
     is_editing_mirrors: bool,
     ui_mirrors: Vec<mirror::MirrorConfig>,
@@ -67,6 +69,7 @@ impl JituanApp {
             url: "https://github.com/choked-up-now/JiTuan-win/releases/download/v0.4.2/JiTuan_v0.4.2_Setup.exe".to_string(),
             save_dir: paths::get_download_dir().to_string_lossy().to_string(),
             file_name: "JiTuan_v0.4.2_Setup.exe".to_string(),
+            hash_input: String::new(),
             use_mirror: true,
             is_editing_mirrors: false,
             ui_mirrors: Vec::new(),
@@ -450,6 +453,14 @@ impl eframe::App for JituanApp {
                                 egui::TextEdit::singleline(&mut self.file_name),
                             );
                             ui.end_row();
+
+                            ui.label("哈希校验");
+                            ui.add_sized(
+                                [input_width, 28.0],
+                                egui::TextEdit::singleline(&mut self.hash_input)
+                                    .hint_text("可选：MD5 / SHA-1 / SHA-256"),
+                            );
+                            ui.end_row();
                         });
                 });
 
@@ -509,12 +520,19 @@ impl eframe::App for JituanApp {
                             s.action_message = None;
                         }
 
+                        let expected_hash = if self.hash_input.trim().is_empty() {
+                            None
+                        } else {
+                            Some(self.hash_input.trim().to_string())
+                        };
+
                         let cmd = if let Some(eng) = task::determine_engine(&raw_url) {
                             Command::StartPlugin {
                                 task_id: task_id.clone(),
                                 engine: eng.to_string(),
                                 url: raw_url,
                                 dir: self.save_dir.clone(),
+                                expected_hash,
                             }
                         } else {
                             Command::StartDownload {
@@ -523,6 +541,7 @@ impl eframe::App for JituanApp {
                                 dir: self.save_dir.clone(),
                                 filename: self.file_name.clone(),
                                 use_mirror: self.use_mirror,
+                                expected_hash,
                             }
                         };
 
@@ -601,6 +620,21 @@ impl eframe::App for JituanApp {
                                     );
                                 }
                             });
+                            
+                            if let Some(ref hash_res) = view.hash_result {
+                                ui.add_space(5.0);
+                                match hash_res {
+                                    HashStatus::Verified { algorithm, hash } => {
+                                        ui.colored_label(egui::Color32::GREEN, format!("✅ {} 校验通过: {}", algorithm, hash));
+                                    }
+                                    HashStatus::Mismatch { expected, actual } => {
+                                        ui.colored_label(egui::Color32::RED, format!("❌ 校验失败!\n预期: {}\n实际: {}", expected, actual));
+                                    }
+                                    HashStatus::Unsupported { expected, error } => {
+                                        ui.colored_label(egui::Color32::YELLOW, format!("⚠️ 无法校验 {}: {}", expected, error));
+                                    }
+                                }
+                            }
                         }
                         _ => {
                             let progress_bar = egui::ProgressBar::new(view.progress)
@@ -716,11 +750,12 @@ fn apply_event(state: &mut SharedState, ev: Event) -> bool {
                 t.state = TaskUiState::Running;
             }
         }
-        Event::Done { task_id, path } => {
+        Event::Done { task_id, path, hash_status } => {
             let t = state.tasks.entry(task_id).or_default();
             t.progress = 1.0;
             t.state = TaskUiState::Done;
             t.path = Some(path);
+            t.hash_result = hash_status;
         }
         Event::Failed { task_id, error } => {
             let t = state.tasks.entry(task_id).or_default();

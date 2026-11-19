@@ -1,4 +1,4 @@
-use crate::core::ipc::protocol::Event;
+use crate::core::ipc::protocol::{Event, HashStatus};
 use crate::core::models::Task;
 use crate::core::{engine, mirror, storage, task};
 use anyhow::{anyhow, bail, Context, Result};
@@ -37,9 +37,9 @@ impl TaskManager {
         dir: String,
         filename: String,
         use_mirror: bool,
+        expected_hash: Option<String>,
     ) -> Result<()> {
         engine::validate_download_url(&url)?;
-
         let final_url = if use_mirror {
             mirror::get_fastest_mirror(&url).await
         } else {
@@ -75,6 +75,7 @@ impl TaskManager {
         let tid = task_id.clone();
         let task_for_loop = task_arc.clone();
         let meta_for_loop = meta_path.clone();
+        let exe_dir = self.exe_dir.clone();
 
         let handle = tokio::spawn(async move {
             {
@@ -97,9 +98,18 @@ impl TaskManager {
                             Ok(Ok(())) => {
                                 let path = task_for_loop.lock().await.file_path.clone();
                                 let _ = tokio::fs::remove_file(&meta_for_loop).await;
-                                let _ = event_tx.send(Event::Done {
-                                    task_id: tid,
-                                    path: path.to_string_lossy().to_string(),
+                                
+                                // 如果配置了哈希，拉起 Hash 插件
+                                let hash_status = if let Some(exp) = expected_hash {
+                                    Self::run_hash_plugin(&exe_dir, &path, &exp, &tid).await
+                                } else {
+                                    None
+                                };
+
+                                let _ = event_tx.send(Event::Done { 
+                                    task_id: tid, 
+                                    path: path.to_string_lossy().to_string(), 
+                                    hash_status 
                                 });
                             }
                             Ok(Err(e)) => {
@@ -107,16 +117,10 @@ impl TaskManager {
                                     let t = task_for_loop.lock().await;
                                     let _ = storage::save_task(&t).await;
                                 }
-                                let _ = event_tx.send(Event::Failed {
-                                    task_id: tid,
-                                    error: e.to_string(),
-                                });
+                                let _ = event_tx.send(Event::Failed { task_id: tid, error: e.to_string() });
                             }
                             Err(join_err) => {
-                                let _ = event_tx.send(Event::Failed {
-                                    task_id: tid,
-                                    error: format!("下载线程异常: {}", join_err),
-                                });
+                                let _ = event_tx.send(Event::Failed { task_id: tid, error: format!("下载线程异常: {}", join_err) });
                             }
                         }
                         break;
@@ -126,22 +130,14 @@ impl TaskManager {
                             let t = task_for_loop.lock().await;
                             (
                                 (t.progress() as f32) / 100.0,
-                                format!("{:.2}/{:.2} MB",
-                                    t.downloaded_bytes as f64 / 1024.0 / 1024.0,
-                                    t.total_size as f64 / 1024.0 / 1024.0),
+                                format!("{:.2}/{:.2} MB", t.downloaded_bytes as f64 / 1024.0 / 1024.0, t.total_size as f64 / 1024.0 / 1024.0),
                             )
                         };
-                        let _ = event_tx.send(Event::Progress {
-                            task_id: tid.clone(),
-                            progress: prog,
-                            status,
-                        });
-
+                        let _ = event_tx.send(Event::Progress { task_id: tid.clone(), progress: prog, status });
+                        
                         if last_save.elapsed() >= Duration::from_secs(1) {
-                            {
-                                let t = task_for_loop.lock().await;
-                                let _ = storage::save_task(&t).await;
-                            }
+                            let t = task_for_loop.lock().await;
+                            let _ = storage::save_task(&t).await;
                             last_save = std::time::Instant::now();
                         }
                     }
@@ -201,13 +197,13 @@ impl TaskManager {
         Ok(Arc::new(Mutex::new(t)))
     }
 
-    /// 【合并】通用插件启动方法
     pub async fn start_plugin(
         &self,
         task_id: String,
         engine: &str,
         url: String,
         dir: String,
+        expected_hash: Option<String>,
     ) -> Result<()> {
         let exe_name = if cfg!(windows) {
             format!("jituan-{}.exe", engine)
@@ -237,11 +233,13 @@ impl TaskManager {
         let event_tx = self.event_tx.clone();
         let tid = task_id.clone();
         let dir_for_done = dir.clone();
+        let exe_dir = self.exe_dir.clone();
 
         let handle = tokio::spawn(async move {
             let mut reader = BufReader::new(stdout);
             let mut line = String::new();
             let mut got_terminal = false;
+            let mut final_path = dir_for_done.clone();
 
             loop {
                 line.clear();
@@ -249,24 +247,21 @@ impl TaskManager {
                     Ok(0) => break,
                     Ok(_) => {
                         let l = line.trim();
-                        if l.is_empty() {
-                            continue;
-                        }
-                        let Ok(v) = serde_json::from_str::<serde_json::Value>(l) else {
-                            continue;
-                        };
+                        if l.is_empty() { continue; }
+                        let Ok(v) = serde_json::from_str::<serde_json::Value>(l) else { continue };
                         let kind = v.get("event").and_then(|x| x.as_str()).unwrap_or("progress");
                         let ev_tid = v.get("task_id").and_then(|x| x.as_str()).unwrap_or(&tid).to_string();
                         match kind {
                             "done" => {
-                                let path = v.get("path").and_then(|x| x.as_str()).unwrap_or(&dir_for_done).to_string();
-                                let _ = event_tx.send(Event::Done { task_id: ev_tid, path });
+                                final_path = v.get("path").and_then(|x| x.as_str()).unwrap_or(&dir_for_done).to_string();
                                 got_terminal = true;
+                                break;
                             }
                             "error" => {
                                 let error = v.get("error").and_then(|x| x.as_str()).unwrap_or("插件内部错误").to_string();
                                 let _ = event_tx.send(Event::Failed { task_id: ev_tid, error });
                                 got_terminal = true;
+                                break;
                             }
                             _ => {
                                 let progress = v.get("progress").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
@@ -278,25 +273,56 @@ impl TaskManager {
                     Err(_) => break,
                 }
             }
-
-            let exit = child.wait().await;
-            if !got_terminal {
-                match exit {
-                    Ok(s) if s.success() => {
-                        let _ = event_tx.send(Event::Done { task_id: tid, path: dir_for_done });
-                    }
-                    Ok(s) => {
-                        let _ = event_tx.send(Event::Failed { task_id: tid, error: format!("插件退出码 {:?}", s.code()) });
-                    }
-                    Err(e) => {
-                        let _ = event_tx.send(Event::Failed { task_id: tid, error: e.to_string() });
-                    }
-                }
+            
+            let _ = child.wait().await;
+            
+            if got_terminal {
+                let hash_status = if let Some(exp) = expected_hash {
+                    Self::run_hash_plugin(&exe_dir, Path::new(&final_path), &exp, &tid).await
+                } else { 
+                    None 
+                };
+                let _ = event_tx.send(Event::Done { task_id: tid, path: final_path, hash_status });
+            } else {
+                let _ = event_tx.send(Event::Failed { task_id: tid, error: "插件意外退出".to_string() });
             }
         });
 
         self.tasks.lock().await.insert(task_id, TaskHandle::Plugin(handle));
         Ok(())
+    }
+
+    async fn run_hash_plugin(exe_dir: &Path, file_path: &Path, expected: &str, task_id: &str) -> Option<HashStatus> {
+        let hash_exe = if cfg!(windows) { exe_dir.join("jituan-hash.exe") } else { exe_dir.join("jituan-hash") };
+        if !hash_exe.exists() { return None; }
+
+        let output = tokio::process::Command::new(hash_exe)
+            .arg("--file").arg(file_path)
+            .arg("--expected").arg(expected)
+            .arg("--task-id").arg(task_id)
+            .stdout(Stdio::piped())
+            .output()
+            .await.ok()?;
+
+        let stdout_str = String::from_utf8_lossy(&output.stdout);
+        let v = serde_json::from_str::<serde_json::Value>(stdout_str.trim()).ok()?;
+        
+        let result = v.get("result")?;
+        let status_str = result.get("status").and_then(|x| x.as_str())?;
+        
+        if status_str == "verified" {
+            Some(HashStatus::Verified { 
+                algorithm: result.get("algorithm")?.as_str()?.to_string(), 
+                hash: result.get("hash")?.as_str()?.to_string() 
+            })
+        } else if status_str == "mismatch" {
+            Some(HashStatus::Mismatch { 
+                expected: result.get("expected")?.as_str()?.to_string(), 
+                actual: result.get("actual")?.as_str()?.to_string() 
+            })
+        } else {
+            None
+        }
     }
 
     pub async fn run_post_action(&self, path: &Path) -> Result<Option<String>> {

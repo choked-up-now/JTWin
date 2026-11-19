@@ -1,6 +1,6 @@
 [package]
 name = "jituan"
-version = "0.16.0"
+version = "0.17.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 
@@ -26,6 +26,11 @@ required-features = ["p2p"]
 name = "jituan-ftp"
 path = "src/bin/jituan-ftp.rs"
 required-features = ["ftp"]
+
+[[bin]]
+name = "jituan-hash"
+path = "src/bin/jituan-hash.rs"
+required-features = ["hash"]
 
 [[bin]]
 name = "jituan-cli"
@@ -58,7 +63,8 @@ gui = ["dep:eframe", "dep:rfd"]
 cli = ["dep:clap"]
 p2p = ["dep:librqbit", "dep:clap"]
 ftp = ["dep:suppaftp", "dep:url", "dep:clap"]
-full = ["cli", "gui", "p2p", "ftp"]
+hash = ["dep:clap"]
+full = ["cli", "gui", "p2p", "ftp", "hash"]
 
 [profile.release]
 lto = "fat"

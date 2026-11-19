@@ -6,7 +6,7 @@
 !include "Sections.nsh"
 
 !define APP_NAME "汲湍 (JiTuan)"
-!define APP_VERSION "0.16.0"
+!define APP_VERSION "0.17.0"
 !define PUBLISHER "choked-up-now"
 !define APP_URL "https://atomgit.com/choked-up-now/JTWin"
 !define APP_EXE "jituan.exe"
@@ -19,12 +19,10 @@ RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 SetCompressorDictSize 8
 
-; ==================== UI 设置 ====================
 !define MUI_ICON "${NSISDIR}\Contrib\Graphics\Icons\modern-install.ico"
 !define MUI_UNICON "${NSISDIR}\Contrib\Graphics\Icons\modern-uninstall.ico"
 !define MUI_ABORTWARNING
 
-; 开启语言选择页
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "JiTuan_Release\LICENSE"
 !insertmacro MUI_PAGE_COMPONENTS
@@ -35,11 +33,9 @@ SetCompressorDictSize 8
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 
-; 加载语言包
 !insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_LANGUAGE "English"
 
-; ==================== 多语言文本定义 ====================
 LangString DESC_SecCore ${LANG_SIMPCHINESE} "汲湍的调度核心，所有功能都依赖它。"
 LangString DESC_SecCore ${LANG_ENGLISH} "Headless core of JiTuan. All features depend on it."
 
@@ -55,6 +51,9 @@ LangString DESC_SecP2P ${LANG_ENGLISH} "Standalone P2P engine for downloading ma
 LangString DESC_SecFTP ${LANG_SIMPCHINESE} "独立进程的 FTP 引擎，用于下载 FTP/FTPS 资源。"
 LangString DESC_SecFTP ${LANG_ENGLISH} "Standalone FTP engine for downloading FTP/FTPS files."
 
+LangString DESC_SecHash ${LANG_SIMPCHINESE} "文件哈希校验引擎（调用系统原生 certutil）。"
+LangString DESC_SecHash ${LANG_ENGLISH} "Hash verification engine (uses native certutil)."
+
 LangString DESC_SecShortcuts ${LANG_SIMPCHINESE} "创建桌面和开始菜单快捷方式。"
 LangString DESC_SecShortcuts ${LANG_ENGLISH} "Create desktop and start menu shortcuts."
 
@@ -64,7 +63,6 @@ LangString MSG_Running ${LANG_ENGLISH} "JiTuan is currently running.$\r$\nClick 
 LangString MSG_RunApp ${LANG_SIMPCHINESE} "立即运行 汲湍"
 LangString MSG_RunApp ${LANG_ENGLISH} "Launch JiTuan"
 
-; ==================== 安装前检测 ====================
 !macro CheckAppRunning
   ${nsProcess::FindProcess} "${APP_EXE}" $R0
   ${If} $R0 == 0
@@ -74,6 +72,7 @@ LangString MSG_RunApp ${LANG_ENGLISH} "Launch JiTuan"
       ${nsProcess::KillProcess} "jituan-gui.exe" $R0
       ${nsProcess::KillProcess} "jituan-p2p.exe" $R0
       ${nsProcess::KillProcess} "jituan-ftp.exe" $R0
+      ${nsProcess::KillProcess} "jituan-hash.exe" $R0
       Sleep 2000
     ${Else}
       MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(MSG_Running)" /SD IDCANCEL IDOK doStopProcess
@@ -83,6 +82,7 @@ LangString MSG_RunApp ${LANG_ENGLISH} "Launch JiTuan"
       ${nsProcess::KillProcess} "jituan-gui.exe" $R0
       ${nsProcess::KillProcess} "jituan-p2p.exe" $R0
       ${nsProcess::KillProcess} "jituan-ftp.exe" $R0
+      ${nsProcess::KillProcess} "jituan-hash.exe" $R0
       Sleep 2000
     ${EndIf}
   ${EndIf}
@@ -90,16 +90,15 @@ LangString MSG_RunApp ${LANG_ENGLISH} "Launch JiTuan"
 !macroend
 
 Function .onInit
-  !insertmacro MUI_LANGDLL_DISPLAY ; 显示语言选择弹窗
+  !insertmacro MUI_LANGDLL_DISPLAY
   !insertmacro CheckAppRunning
 FunctionEnd
 
 Function un.onInit
-  !insertmacro MUI_UNGETLANGUAGE ; 卸载时也读取上一次的语言
+  !insertmacro MUI_UNGETLANGUAGE
   !insertmacro CheckAppRunning
 FunctionEnd
 
-; ==================== 组件定义 ====================
 Section "JiTuan Core (Required) / 汲湍 Headless 核心 (必需)" SecCore
   SectionIn RO
   SetOutPath "$INSTDIR"
@@ -131,6 +130,11 @@ Section "FTP Engine / FTP 下载引擎" SecFTP
   File "JiTuan_Release\jituan-ftp.exe"
 SectionEnd
 
+Section "Hash Engine / 哈希校验引擎" SecHash
+  SetOutPath "$INSTDIR"
+  File "JiTuan_Release\jituan-hash.exe"
+SectionEnd
+
 Section "Shortcuts / 快捷方式" SecShortcuts
   ${If} ${SectionIsSelected} ${SecGUI}
     CreateDirectory "$SMPROGRAMS\JiTuan"
@@ -139,22 +143,22 @@ Section "Shortcuts / 快捷方式" SecShortcuts
   ${EndIf}
 SectionEnd
 
-; ==================== 组件描述绑定 ====================
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} $(DESC_SecCore)
   !insertmacro MUI_DESCRIPTION_TEXT ${SecGUI} $(DESC_SecGUI)
   !insertmacro MUI_DESCRIPTION_TEXT ${SecCLI} $(DESC_SecCLI)
   !insertmacro MUI_DESCRIPTION_TEXT ${SecP2P} $(DESC_SecP2P)
   !insertmacro MUI_DESCRIPTION_TEXT ${SecFTP} $(DESC_SecFTP)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecHash} $(DESC_SecHash)
   !insertmacro MUI_DESCRIPTION_TEXT ${SecShortcuts} $(DESC_SecShortcuts)
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
-; ==================== 卸载逻辑 ====================
 Section "Uninstall"
   ${nsProcess::KillProcess} "${APP_EXE}" $R0
   ${nsProcess::KillProcess} "jituan-gui.exe" $R0
   ${nsProcess::KillProcess} "jituan-p2p.exe" $R0
   ${nsProcess::KillProcess} "jituan-ftp.exe" $R0
+  ${nsProcess::KillProcess} "jituan-hash.exe" $R0
   Sleep 1500
   ${nsProcess::Unload}
 
@@ -163,6 +167,7 @@ Section "Uninstall"
   Delete "$INSTDIR\jituan-cli.exe"
   Delete "$INSTDIR\jituan-p2p.exe"
   Delete "$INSTDIR\jituan-ftp.exe"
+  Delete "$INSTDIR\jituan-hash.exe"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\NOTICE"
   Delete "$INSTDIR\uninst.exe"
