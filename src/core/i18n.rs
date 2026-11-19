@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
+use crate::core::paths;
 
 pub struct I18n {
     pub current_lang: String,
@@ -11,13 +12,7 @@ pub struct I18n {
 
 impl I18n {
     pub fn new() -> Self {
-        let mut config_dir = dirs::config_dir().unwrap_or_else(|| std::env::current_dir().unwrap());
-        config_dir.push("JiTuan");
-        if !config_dir.exists() {
-            let _ = fs::create_dir_all(&config_dir);
-        }
-
-        let mut lang_dir = config_dir.clone();
+        let mut lang_dir = paths::get_config_dir();
         lang_dir.push("languages");
         if !lang_dir.exists() {
             let _ = fs::create_dir_all(&lang_dir);
@@ -108,17 +103,21 @@ impl I18n {
     }
 
     fn detect_system_language(&mut self) {
-        if let Some(sys_lang) = sys_locale::get_locale() {
-            if self.available_langs.contains(&sys_lang) {
-                self.current_lang = sys_lang;
+        let sys_lang = std::env::var("LANG")
+            .or_else(|_| std::env::var("LC_ALL"))
+            .unwrap_or_else(|_| "zh-CN".to_string());
+        
+        let normalized_lang = sys_lang.split('.').next().unwrap_or("").replace('_', "-");
+        
+        if self.available_langs.contains(&normalized_lang) {
+            self.current_lang = normalized_lang;
+            return;
+        }
+        let prefix = normalized_lang.split('-').next().unwrap_or("");
+        for lang in &self.available_langs {
+            if lang.starts_with(prefix) {
+                self.current_lang = lang.clone();
                 return;
-            }
-            let prefix = sys_lang.split('-').next().unwrap_or("");
-            for lang in &self.available_langs {
-                if lang.starts_with(prefix) {
-                    self.current_lang = lang.clone();
-                    return;
-                }
             }
         }
         if self.available_langs.contains(&"zh-CN".to_string()) {

@@ -2,6 +2,7 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
+use crate::core::paths;
 
 #[derive(Serialize, Deserialize, Default, Clone)]
 pub struct AppSettings {
@@ -9,12 +10,7 @@ pub struct AppSettings {
 }
 
 pub fn get_settings_path() -> PathBuf {
-    let mut dir = dirs::config_dir().unwrap_or_else(|| std::env::current_dir().unwrap());
-    dir.push("JiTuan");
-    if !dir.exists() {
-        let _ = fs::create_dir_all(&dir);
-    }
-    dir.join("settings.json")
+    paths::get_config_dir().join("settings.json")
 }
 
 pub fn load_settings() -> AppSettings {

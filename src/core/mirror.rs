@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
+use crate::core::paths;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct MirrorConfig {
@@ -11,24 +12,12 @@ pub struct MirrorConfig {
     pub mirrors: Vec<String>,
 }
 
-fn get_config_dir() -> PathBuf {
-    let mut path = dirs::config_dir().unwrap_or_else(|| std::env::current_dir().unwrap());
-    path.push("JiTuan");
-    if !path.exists() {
-        let _ = fs::create_dir_all(&path);
-    }
-    path
-}
-
 pub fn get_config_path() -> PathBuf {
-    let mut path = get_config_dir();
-    path.push("mirrors.json");
-    path
+    paths::get_config_dir().join("mirrors.json")
 }
 
 pub fn use_internal_editor() -> bool {
-    let mut path = get_config_dir();
-    path.push("use_internal_editor.flag");
+    let path = paths::get_config_dir().join("use_internal_editor.flag");
     path.exists()
 }
 
@@ -54,7 +43,6 @@ pub fn save_mirrors(content: &str) -> Result<(), std::io::Error> {
 }
 
 /// 极简通配符匹配（替代 regex 库）
-/// 支持单星号 * 匹配，返回 * 提取出的内容
 fn match_wildcard(url: &str, pattern: &str) -> Option<String> {
     if let Some(star_idx) = pattern.find('*') {
         let prefix = &pattern[..star_idx];
@@ -69,7 +57,6 @@ fn match_wildcard(url: &str, pattern: &str) -> Option<String> {
         }
         None
     } else {
-        // 如果没有星号，则必须完全匹配
         if url == pattern {
             Some("".to_string())
         } else {

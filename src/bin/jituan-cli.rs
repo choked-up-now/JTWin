@@ -1,6 +1,6 @@
 use clap::Parser;
 use jituan_core::core::{
-    engine, mirror, models::{Task, TaskStatus}, scheduler::Scheduler, storage, task, updater,
+    engine, mirror, models::{Task, TaskStatus}, paths, scheduler::Scheduler, storage, task, updater,
 };
 
 #[cfg(feature = "p2p")]
@@ -55,7 +55,7 @@ async fn main() -> anyhow::Result<()> {
 
     let save_dir = match args.output {
         Some(path) => PathBuf::from(path.trim_matches('"')),
-        None => dirs::download_dir().unwrap_or_else(|| std::env::current_dir().unwrap()),
+        None => paths::get_download_dir(),
     };
     #[allow(unused_variables)]
     let save_dir_str = save_dir.to_string_lossy().to_string();

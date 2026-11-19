@@ -1,6 +1,7 @@
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use crate::core::paths;
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct ActionRule {
@@ -16,10 +17,7 @@ pub struct ActionManager {
 
 impl ActionManager {
     pub fn get_config_path() -> PathBuf {
-        let mut config_dir = dirs::config_dir().unwrap_or_else(|| std::env::current_dir().unwrap());
-        config_dir.push("JiTuan");
-        if !config_dir.exists() { let _ = std::fs::create_dir_all(&config_dir); }
-        let path = config_dir.join("actions.json");
+        let path = paths::get_config_dir().join("actions.json");
         
         if !path.exists() {
             let default_json = r#"[

@@ -3,7 +3,7 @@
 use anyhow::{bail, Context, Result};
 use jituan_core::core::ipc::protocol::{Command, Event, PROTOCOL_VERSION};
 use jituan_core::core::task::manager::TaskManager;
-use jituan_core::core::updater;
+use jituan_core::core::{paths, updater};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -20,9 +20,7 @@ const IDLE_EXIT_GRACE: Duration = Duration::from_secs(30);
 #[tokio::main]
 async fn main() -> Result<()> {
     if let Err(e) = run().await {
-        let mut log_path = dirs::config_dir().unwrap_or_else(|| std::env::current_dir().unwrap());
-        log_path.push("JiTuan");
-        let _ = std::fs::create_dir_all(&log_path);
+        let mut log_path = paths::get_config_dir();
         log_path.push("core_error.log");
         let _ = std::fs::write(&log_path, format!("启动失败: {:?}\n", e));
         return Err(e);
@@ -54,8 +52,6 @@ async fn run() -> Result<()> {
     }
 
     let (event_tx, _) = broadcast::channel::<Event>(256);
-    
-    // 【修改】初始化 TaskManager 时传入 exe_dir
     let exe_dir = std::env::current_exe()?
         .parent()
         .context("无法获取程序目录")?
@@ -182,7 +178,6 @@ async fn dispatch(
                 let _ = event_tx.send(Event::Failed { task_id, error: e.to_string() });
             }
         }
-        // 【修改】统一处理 StartPlugin
         Command::StartPlugin { task_id, engine, url, dir } => {
             if let Err(e) = manager.start_plugin(task_id.clone(), &engine, url, dir).await {
                 let _ = event_tx.send(Event::Failed { task_id, error: e.to_string() });
@@ -225,11 +220,7 @@ async fn read_command<R: AsyncBufReadExt + Unpin>(r: &mut R) -> Result<Option<Co
 }
 
 fn endpoint_path() -> PathBuf {
-    let mut p = dirs::config_dir().unwrap_or_else(|| std::env::current_dir().unwrap());
-    p.push("JiTuan");
-    let _ = std::fs::create_dir_all(&p);
-    p.push("core.endpoint");
-    p
+    paths::get_config_dir().join("core.endpoint")
 }
 
 fn read_endpoint_file() -> Option<SocketAddr> {

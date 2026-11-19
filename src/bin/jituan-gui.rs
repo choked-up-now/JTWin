@@ -2,7 +2,7 @@
 
 use eframe::egui;
 use jituan_core::core::ipc::protocol::{Command, Event, PROTOCOL_VERSION};
-use jituan_core::core::{engine, i18n::I18n, mirror, settings, task, updater};
+use jituan_core::core::{engine, i18n::I18n, mirror, paths, settings, task, updater};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -65,10 +65,7 @@ impl JituanApp {
         let app_settings = settings::load_settings();
         Self {
             url: "https://github.com/choked-up-now/JiTuan-win/releases/download/v0.4.2/JiTuan_v0.4.2_Setup.exe".to_string(),
-            save_dir: dirs::download_dir()
-                .unwrap_or_else(|| std::env::current_dir().unwrap())
-                .to_string_lossy()
-                .to_string(),
+            save_dir: paths::get_download_dir().to_string_lossy().to_string(),
             file_name: "JiTuan_v0.4.2_Setup.exe".to_string(),
             use_mirror: true,
             is_editing_mirrors: false,
@@ -512,7 +509,6 @@ impl eframe::App for JituanApp {
                             s.action_message = None;
                         }
 
-                        // 【合并同类项】协议识别路由
                         let cmd = if let Some(eng) = task::determine_engine(&raw_url) {
                             Command::StartPlugin {
                                 task_id: task_id.clone(),
@@ -625,10 +621,7 @@ impl eframe::App for JituanApp {
 }
 
 fn endpoint_path() -> PathBuf {
-    let mut p = dirs::config_dir().unwrap_or_else(|| std::env::current_dir().unwrap());
-    p.push("JiTuan");
-    p.push("core.endpoint");
-    p
+    paths::get_config_dir().join("core.endpoint")
 }
 
 fn try_connect() -> Option<TcpStream> {

@@ -10,6 +10,7 @@ pub mod core {
     pub mod task;
     pub mod settings;
     pub mod ipc;
+    pub mod paths; // 新增
 
     #[cfg(feature = "p2p")]
     pub mod torrent;
