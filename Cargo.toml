@@ -1,6 +1,6 @@
 [package]
 name = "jituan"
-version = "0.15.0" # 既然要破 1MB，升个 minor 版本以示尊重
+version = "0.16.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 
@@ -21,6 +21,11 @@ required-features = ["gui"]
 name = "jituan-p2p"
 path = "src/bin/jituan-p2p.rs"
 required-features = ["p2p"]
+
+[[bin]]
+name = "jituan-ftp"
+path = "src/bin/jituan-ftp.rs"
+required-features = ["ftp"]
 
 [[bin]]
 name = "jituan-cli"
@@ -44,13 +49,16 @@ clap = { version = "4.5", features = ["derive"], optional = true }
 eframe = { version = "0.28", optional = true }
 librqbit = { version = "9.1", optional = true }
 rfd = { version = "0.14", optional = true }
+suppaftp = { version = "6.0", features = ["async", "async-native-tls"], optional = true }
+url = { version = "2.5", optional = true }
 
 [features]
 default = []
 gui = ["dep:eframe", "dep:rfd"]
 cli = ["dep:clap"]
 p2p = ["dep:librqbit", "dep:clap"]
-full = ["cli", "gui", "p2p"]
+ftp = ["dep:suppaftp", "dep:url", "dep:clap"]
+full = ["cli", "gui", "p2p", "ftp"]
 
 [profile.release]
 lto = "fat"
