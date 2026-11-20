@@ -1,6 +1,6 @@
 use std::path::PathBuf;
+use std::process::Command;
 
-/// 获取配置文件目录 (%APPDATA%\JiTuan)
 pub fn get_config_dir() -> PathBuf {
     let mut path = std::env::var("APPDATA")
         .map(PathBuf::from)
@@ -12,7 +12,6 @@ pub fn get_config_dir() -> PathBuf {
     path
 }
 
-/// 获取默认下载目录 (%USERPROFILE%\Downloads)
 pub fn get_download_dir() -> PathBuf {
     if let Ok(user_profile) = std::env::var("USERPROFILE") {
         let mut p = PathBuf::from(user_profile);
@@ -22,4 +21,21 @@ pub fn get_download_dir() -> PathBuf {
         }
     }
     std::env::current_dir().unwrap()
+}
+
+/// 原生打开文件夹或文件
+pub fn open_in_system(path: &str) -> std::io::Result<()> {
+    #[cfg(target_os = "windows")]
+    {
+        // 使用 cmd /C start 调用系统默认关联程序
+        // 注意：start 命令的第一个参数是窗口标题，传空字符串 "" 可以防止带空格的路径被错误解析
+        Command::new("cmd")
+            .args(["/C", "start", "", path])
+            .spawn()?;
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Command::new("xdg-open").arg(path).spawn()?;
+    }
+    Ok(())
 }

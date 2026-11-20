@@ -141,14 +141,12 @@ impl eframe::App for JituanApp {
                             self.is_editing_mirrors = true;
                         } else {
                             let _ = mirror::get_mirrors_raw();
-                            let _ = opener::open(mirror::get_config_path());
+                            let _ = paths::open_in_system(&mirror::get_config_path().to_string_lossy());
                         }
                     }
 
                     if ui.button("管理自动化规则").clicked() {
-                        let _ = opener::open(
-                            jituan_core::core::action::ActionManager::get_config_path(),
-                        );
+                        let _ = paths::open_in_system(&jituan_core::core::action::ActionManager::get_config_path().to_string_lossy());
                     }
 
                     ui.add_space(15.0);
@@ -563,7 +561,7 @@ impl eframe::App for JituanApp {
                     )
                     .clicked()
                 {
-                    let _ = opener::open(&self.save_dir);
+                    let _ = paths::open_in_system(&self.save_dir);
                 }
             });
 

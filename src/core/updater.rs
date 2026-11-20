@@ -2,6 +2,7 @@ use anyhow::Result;
 use semver::Version;
 use serde::Deserialize;
 use std::io::Write;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Deserialize, Debug)]
 struct AtomGitRelease {
@@ -16,7 +17,6 @@ struct AtomGitAsset {
 }
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
-// 仓库名为 JTWin
 const UPDATE_API_URL: &str = "https://api.atomgit.com/api/v5/repos/choked-up-now/JTWin/releases";
 
 pub async fn check_update(allow_alpha: bool) -> Result<Option<(String, String)>> {
@@ -33,7 +33,6 @@ pub async fn check_update(allow_alpha: bool) -> Result<Option<(String, String)>>
         return Ok(None);
     }
 
-    // 【修改点】去掉 reqwest 的 json feature 后，手动使用 serde_json 解析
     let text = resp.text().await?;
     let releases: Vec<AtomGitRelease> = serde_json::from_str(&text)?;
     
@@ -66,30 +65,35 @@ pub async fn check_update(allow_alpha: bool) -> Result<Option<(String, String)>>
 pub async fn download_and_install(url: &str) -> Result<()> {
     let client = reqwest::Client::new();
     let res = client.get(url).send().await?;
-    
     let bytes = res.bytes().await?;
-    let mut temp = tempfile::Builder::new().prefix("JiTuan_Update_").suffix(".exe").tempfile()?;
-    temp.write_all(&bytes)?;
     
-    let path = temp.into_temp_path();
+    // 原生生成唯一的临时文件路径
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    
+    let temp_path = std::env::temp_dir().join(format!("JiTuan_Update_{}.exe", timestamp));
+    
+    {
+        let mut temp = std::fs::File::create(&temp_path)?;
+        temp.write_all(&bytes)?;
+    }
 
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
-        let mut cmd = std::process::Command::new(&path);
+        let mut cmd = std::process::Command::new(&temp_path);
         
-        // NSIS 的静默安装参数是 /S
         cmd.arg("/S");
-        
         cmd.stdout(std::process::Stdio::null());
         cmd.stderr(std::process::Stdio::null());
         cmd.stdin(std::process::Stdio::null());
 
-        cmd.creation_flags(0x08000000 | 0x00000008); // CREATE_NO_WINDOW | DETACHED_PROCESS
+        cmd.creation_flags(0x08000000 | 0x00000008); 
         let _ = cmd.spawn();
     }
 
     tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
-    
     std::process::exit(0);
 }
