@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use crate::core::paths;
+use crate::core::sys;
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct ActionRule {
@@ -17,12 +17,25 @@ pub struct ActionManager {
 
 impl ActionManager {
     pub fn get_config_path() -> PathBuf {
-        let path = paths::get_config_dir().join("actions.json");
+        let path = sys::get_config_dir().join("actions.json");
+        
         if !path.exists() {
             let default_json = r#"[
-    { "ext": "zip", "action": "execute", "app_path": "C:\\Program Files\\7-Zip\\7z.exe", "args": ["x", "{file}", "-o{dir}", "-y"] },
-    { "ext": "rar", "action": "open_with", "app_path": "C:\\Program Files\\WinRAR\\WinRAR.exe" },
-    { "ext": "mp4", "action": "default" }
+    {
+        "ext": "zip",
+        "action": "execute",
+        "app_path": "C:\\Program Files\\7-Zip\\7z.exe",
+        "args": ["x", "{file}", "-o{dir}", "-y"]
+    },
+    {
+        "ext": "rar",
+        "action": "open_with",
+        "app_path": "C:\\Program Files\\WinRAR\\WinRAR.exe"
+    },
+    {
+        "ext": "mp4",
+        "action": "default"
+    }
 ]"#;
             let _ = std::fs::write(&path, default_json);
         }
@@ -41,13 +54,11 @@ impl ActionManager {
 
     pub fn trigger_action(&self, file_path: &Path) -> Result<Option<String>, String> {
         let ext = file_path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-        let file_str = file_path.to_string_lossy().to_string();
-        let dir_str = file_path.parent().unwrap_or(Path::new(".")).to_string_lossy().to_string();
         
         if let Some(rule) = self.rules.iter().find(|r| r.ext == ext) {
             match rule.action.as_str() {
                 "default" => {
-                    let _ = paths::open_in_system(&file_str); // 原生调用
+                    let _ = sys::open_in_system(&file_path.to_string_lossy());
                     return Ok(Some(format!("已调用系统默认程序打开 .{}", ext)));
                 }
                 "open_with" | "execute" => {
@@ -55,6 +66,9 @@ impl ActionManager {
                         if !Path::new(app).exists() {
                             return Err(format!("找不到程序: {}，请检查 actions.json 配置", app));
                         }
+                        let file_str = file_path.to_string_lossy().to_string();
+                        let dir_str = file_path.parent().unwrap_or(Path::new(".")).to_string_lossy().to_string();
+                        
                         let mut cmd = Command::new(app);
                         if let Some(args) = &rule.args {
                             for arg in args {
@@ -73,7 +87,7 @@ impl ActionManager {
                 _ => {}
             }
         }
-        let _ = paths::open_in_system(&file_str); // 原生调用
+        let _ = sys::open_in_system(&file_path.to_string_lossy());
         Ok(None)
     }
 }

@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
-use crate::core::paths;
+use crate::core::sys;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct MirrorConfig {
@@ -13,11 +13,11 @@ pub struct MirrorConfig {
 }
 
 pub fn get_config_path() -> PathBuf {
-    paths::get_config_dir().join("mirrors.json")
+    sys::get_config_dir().join("mirrors.json")
 }
 
 pub fn use_internal_editor() -> bool {
-    let path = paths::get_config_dir().join("use_internal_editor.flag");
+    let path = sys::get_config_dir().join("use_internal_editor.flag");
     path.exists()
 }
 
@@ -42,7 +42,6 @@ pub fn save_mirrors(content: &str) -> Result<(), std::io::Error> {
     fs::write(path, content)
 }
 
-/// 极简通配符匹配（替代 regex 库）
 fn match_wildcard(url: &str, pattern: &str) -> Option<String> {
     if let Some(star_idx) = pattern.find('*') {
         let prefix = &pattern[..star_idx];

@@ -3,7 +3,7 @@
 use anyhow::{bail, Context, Result};
 use jituan_core::core::ipc::protocol::{Command, Event, PROTOCOL_VERSION};
 use jituan_core::core::task::manager::TaskManager;
-use jituan_core::core::{paths, updater};
+use jituan_core::core::{sys, updater};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -20,7 +20,7 @@ const IDLE_EXIT_GRACE: Duration = Duration::from_secs(30);
 #[tokio::main]
 async fn main() -> Result<()> {
     if let Err(e) = run().await {
-        let mut log_path = paths::get_config_dir();
+        let mut log_path = sys::get_config_dir();
         log_path.push("core_error.log");
         let _ = std::fs::write(&log_path, format!("启动失败: {:?}\n", e));
         return Err(e);
@@ -220,7 +220,7 @@ async fn read_command<R: AsyncBufReadExt + Unpin>(r: &mut R) -> Result<Option<Co
 }
 
 fn endpoint_path() -> PathBuf {
-    paths::get_config_dir().join("core.endpoint")
+    sys::get_config_dir().join("core.endpoint")
 }
 
 fn read_endpoint_file() -> Option<SocketAddr> {

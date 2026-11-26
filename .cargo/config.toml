@@ -1,0 +1,12 @@
+[target.x86_64-pc-windows-gnullvm]
+linker = "D:\\llvm-mingw\\bin\\clang.exe"
+ar = "D:\\llvm-mingw\\bin\\llvm-ar.exe"
+rustflags = [
+    "-C", "target-feature=+crt-static",
+    "-C", "link-arg=-fuse-ld=lld"
+]
+rustc-env = { 
+    CC_x86_64_pc_windows_gnullvm = "D:\\llvm-mingw\\bin\\clang.exe", 
+    CXX_x86_64_pc_windows_gnullvm = "D:\\llvm-mingw\\bin\\clang++.exe",
+    AR_x86_64_pc_windows_gnullvm = "D:\\llvm-mingw\\bin\\llvm-ar.exe"
+}

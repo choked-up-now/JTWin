@@ -2,7 +2,7 @@
 
 use eframe::egui;
 use jituan_core::core::ipc::protocol::{Command, Event, HashStatus, PROTOCOL_VERSION};
-use jituan_core::core::{engine, i18n::I18n, mirror, paths, settings, task, updater};
+use jituan_core::core::{engine, i18n::I18n, mirror, settings, sys, task, updater};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -67,7 +67,7 @@ impl JituanApp {
         let app_settings = settings::load_settings();
         Self {
             url: "https://github.com/choked-up-now/JiTuan-win/releases/download/v0.4.2/JiTuan_v0.4.2_Setup.exe".to_string(),
-            save_dir: paths::get_download_dir().to_string_lossy().to_string(),
+            save_dir: sys::get_download_dir().to_string_lossy().to_string(),
             file_name: "JiTuan_v0.4.2_Setup.exe".to_string(),
             hash_input: String::new(),
             use_mirror: true,
@@ -141,12 +141,12 @@ impl eframe::App for JituanApp {
                             self.is_editing_mirrors = true;
                         } else {
                             let _ = mirror::get_mirrors_raw();
-                            let _ = paths::open_in_system(&mirror::get_config_path().to_string_lossy());
+                            let _ = sys::open_in_system(&mirror::get_config_path().to_string_lossy());
                         }
                     }
 
                     if ui.button("管理自动化规则").clicked() {
-                        let _ = paths::open_in_system(&jituan_core::core::action::ActionManager::get_config_path().to_string_lossy());
+                        let _ = sys::open_in_system(&jituan_core::core::action::ActionManager::get_config_path().to_string_lossy());
                     }
 
                     ui.add_space(15.0);
@@ -561,7 +561,7 @@ impl eframe::App for JituanApp {
                     )
                     .clicked()
                 {
-                    let _ = paths::open_in_system(&self.save_dir);
+                    let _ = sys::open_in_system(&self.save_dir);
                 }
             });
 
@@ -653,7 +653,7 @@ impl eframe::App for JituanApp {
 }
 
 fn endpoint_path() -> PathBuf {
-    paths::get_config_dir().join("core.endpoint")
+    sys::get_config_dir().join("core.endpoint")
 }
 
 fn try_connect() -> Option<TcpStream> {

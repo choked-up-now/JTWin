@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
-use crate::core::paths;
+use crate::core::sys;
 
 pub struct I18n {
     pub current_lang: String,
@@ -12,7 +12,7 @@ pub struct I18n {
 
 impl I18n {
     pub fn new() -> Self {
-        let mut lang_dir = paths::get_config_dir();
+        let mut lang_dir = sys::get_config_dir();
         lang_dir.push("languages");
         if !lang_dir.exists() {
             let _ = fs::create_dir_all(&lang_dir);

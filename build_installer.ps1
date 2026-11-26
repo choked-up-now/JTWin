@@ -2,6 +2,9 @@
 [System.Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
 
+# 强行将 llvm-mingw 注入 PATH 最前，确保 Clang 和 LLVM 工具被优先使用
+$env:PATH = "D:\llvm-mingw\bin;" + $env:PATH
+
 $Mode = 0
 if ($args.Count -gt 0 -and $args[0] -match '^[1-5]$') {
     $Mode = [int]$args[0]
@@ -11,11 +14,11 @@ if ($Mode -eq 0) {
     Write-Host "`n=========================================" -ForegroundColor Cyan
     Write-Host " JiTuan Release Modes / 汲湍 发布模式选择" -ForegroundColor Cyan
     Write-Host "=========================================" -ForegroundColor Cyan
-    Write-Host "  [1] 完整发版 / Full Release (Build + Package + Push + Release)"
-    Write-Host "  [2] 编译 + 打包 / Build + Package (No Release, For Smoke Test)"
+    Write-Host "  [1] 完整发版 / Full Release"
+    Write-Host "  [2] 编译 + 打包 / Build + Package"
     Write-Host "  [3] 只编译 / Build Only"
     Write-Host "  [4] 重新打包 + 发版 / Repackage + Release"
-    Write-Host "  [5] 只发版 / Release Only (Skip Build & Package)"
+    Write-Host "  [5] 只发版 / Release Only"
     while ($true) {
         $choice = Read-Host "`n输入序号 / Enter mode (1-5, default 2)"
         if ([string]::IsNullOrWhiteSpace($choice)) { $Mode = 2; break }
@@ -47,13 +50,16 @@ try {
 
     $cargoToml = Get-Content "Cargo.toml" -Raw
     $versionMatch = [regex]::Match($cargoToml, '(?m)^version\s*=\s*"(.*?)"')
-    if (-not $versionMatch.Success) { throw "无法从 Cargo.toml 读取版本号 / Cannot read version" }
+    if (-not $versionMatch.Success) { throw "无法从 Cargo.toml 读取版本号" }
     $version = $versionMatch.Groups[1].Value
     $tag = "v${version}"
     Write-Host "[信息/Info] 当前版本 / Current version: $tag"
 
     $releaseDir = "installer\JiTuan_Release"
     $exePath = "installer\Output\JiTuan_v${version}_Setup.exe"
+    
+    # 新的编译输出路径 (gnullvm 目标)
+    $targetDir = "D:\Rust\target\x86_64-pc-windows-gnullvm\release"
 
     if ($doBuild -and (Test-Path $releaseDir)) {
         Write-Host "[信息/Info] 清理历史产物 / Cleaning old artifacts..." -ForegroundColor Yellow
@@ -63,7 +69,7 @@ try {
     if ($doPackage) {
         Write-Host "[信息/Info] 同步版本号到 NSIS 脚本 / Syncing version..." -ForegroundColor Yellow
         $nsiPath = "installer\JiTuan.nsi"
-        if (-not (Test-Path $nsiPath)) { throw "找不到 $nsiPath / File not found" }
+        if (-not (Test-Path $nsiPath)) { throw "找不到 $nsiPath" }
         $nsiContent = [System.IO.File]::ReadAllText((Resolve-Path $nsiPath), [System.Text.Encoding]::UTF8)
         $nsiContent = $nsiContent -replace '^[\uFEFF\u200B\s]+', ''
         $nsiContent = $nsiContent -replace '!define APP_VERSION ".*"', "!define APP_VERSION `"$version`""
@@ -74,45 +80,45 @@ try {
     if ($doBuild) {
         Write-Host "`n[1/5] 正在编译 Release 版本 / Compiling Release build..." -ForegroundColor Yellow
 
-        Write-Host "-> 编译 Headless 主程序 / Compiling Headless Core..." -ForegroundColor Cyan
-        cargo build --release --bin jituan
-        if ($LASTEXITCODE -ne 0) { throw "编译主程序失败 / Core compilation failed!" }
-        Copy-Item "D:\Rust\target\release\jituan.exe" -Destination "$releaseDir\" -Force
+        Write-Host "-> 编译 Headless 主程序..." -ForegroundColor Cyan
+        cargo build --release --target x86_64-pc-windows-gnullvm --bin jituan
+        if ($LASTEXITCODE -ne 0) { throw "编译主程序失败" }
+        Copy-Item "$targetDir\jituan.exe" -Destination "$releaseDir\" -Force
 
-        Write-Host "-> 编译 GUI 插件 / Compiling GUI Plugin..." -ForegroundColor Cyan
-        cargo build --release --features gui --bin jituan-gui
-        if ($LASTEXITCODE -ne 0) { throw "编译 GUI 插件失败 / GUI compilation failed!" }
-        Copy-Item "D:\Rust\target\release\jituan-gui.exe" -Destination "$releaseDir\" -Force
+        Write-Host "-> 编译 GUI 插件..." -ForegroundColor Cyan
+        cargo build --release --target x86_64-pc-windows-gnullvm --features gui --bin jituan-gui
+        if ($LASTEXITCODE -ne 0) { throw "编译 GUI 插件失败" }
+        Copy-Item "$targetDir\jituan-gui.exe" -Destination "$releaseDir\" -Force
 
-        Write-Host "-> 编译 CLI 前端 / Compiling CLI Tool..." -ForegroundColor Cyan
-        cargo build --release --features cli,p2p --bin jituan-cli
-        if ($LASTEXITCODE -ne 0) { throw "编译 CLI 失败 / CLI compilation failed!" }
-        Copy-Item "D:\Rust\target\release\jituan-cli.exe" -Destination "$releaseDir\" -Force
+        Write-Host "-> 编译 CLI 前端..." -ForegroundColor Cyan
+        cargo build --release --target x86_64-pc-windows-gnullvm --features cli,p2p --bin jituan-cli
+        if ($LASTEXITCODE -ne 0) { throw "编译 CLI 失败" }
+        Copy-Item "$targetDir\jituan-cli.exe" -Destination "$releaseDir\" -Force
 
-        Write-Host "-> 编译 P2P 引擎插件 / Compiling P2P Plugin..." -ForegroundColor Cyan
-        cargo build --release --features p2p --bin jituan-p2p
-        if ($LASTEXITCODE -ne 0) { throw "编译 P2P 插件失败 / P2P compilation failed!" }
-        Copy-Item "D:\Rust\target\release\jituan-p2p.exe" -Destination "$releaseDir\" -Force
+        Write-Host "-> 编译 P2P 引擎插件..." -ForegroundColor Cyan
+        cargo build --release --target x86_64-pc-windows-gnullvm --features p2p --bin jituan-p2p
+        if ($LASTEXITCODE -ne 0) { throw "编译 P2P 插件失败" }
+        Copy-Item "$targetDir\jituan-p2p.exe" -Destination "$releaseDir\" -Force
 
-        Write-Host "-> 编译 FTP 引擎插件 / Compiling FTP Plugin..." -ForegroundColor Cyan
-        cargo build --release --features ftp --bin jituan-ftp
-        if ($LASTEXITCODE -ne 0) { throw "编译 FTP 插件失败 / FTP compilation failed!" }
-        Copy-Item "D:\Rust\target\release\jituan-ftp.exe" -Destination "$releaseDir\" -Force
+        Write-Host "-> 编译 FTP 引擎插件..." -ForegroundColor Cyan
+        cargo build --release --target x86_64-pc-windows-gnullvm --features ftp --bin jituan-ftp
+        if ($LASTEXITCODE -ne 0) { throw "编译 FTP 插件失败" }
+        Copy-Item "$targetDir\jituan-ftp.exe" -Destination "$releaseDir\" -Force
 
-        Write-Host "-> 编译 Hash 校验插件 / Compiling Hash Plugin..." -ForegroundColor Cyan
-        cargo build --release --features hash --bin jituan-hash
-        if ($LASTEXITCODE -ne 0) { throw "编译 Hash 插件失败 / Hash compilation failed!" }
-        Copy-Item "D:\Rust\target\release\jituan-hash.exe" -Destination "$releaseDir\" -Force
+        Write-Host "-> 编译 Hash 校验插件..." -ForegroundColor Cyan
+        cargo build --release --target x86_64-pc-windows-gnullvm --features hash --bin jituan-hash
+        if ($LASTEXITCODE -ne 0) { throw "编译 Hash 插件失败" }
+        Copy-Item "$targetDir\jituan-hash.exe" -Destination "$releaseDir\" -Force
 
         Write-Host "`n[产物体积 / Artifact Sizes]" -ForegroundColor Cyan
         Get-ChildItem "$releaseDir\jituan*.exe" |
             Sort-Object Name |
             ForEach-Object { Write-Host ("  {0,-22} {1,8:N2} MB" -f $_.Name, ($_.Length / 1MB)) }
     } else {
-        Write-Host "`n[1/5] 跳过编译 / Skipping build (Mode $Mode)" -ForegroundColor Yellow
+        Write-Host "`n[1/5] 跳过编译 / Skipping build" -ForegroundColor Yellow
         $required = @("jituan.exe", "jituan-gui.exe", "jituan-cli.exe", "jituan-p2p.exe", "jituan-ftp.exe", "jituan-hash.exe")
         foreach ($exe in $required) {
-            if (-not (Test-Path "$releaseDir\$exe")) { throw "缺少产物 / Missing artifact: $releaseDir\$exe" }
+            if (-not (Test-Path "$releaseDir\$exe")) { throw "缺少产物: $releaseDir\$exe" }
         }
     }
 
@@ -121,51 +127,51 @@ try {
         if (Test-Path "LICENSE") { Copy-Item "LICENSE" -Destination $releaseDir -Force }
         if (Test-Path "NOTICE")  { Copy-Item "NOTICE"  -Destination $releaseDir -Force }
     } else {
-        Write-Host "`n[2/5] 跳过准备打包文件 / Skipping prepare files" -ForegroundColor Yellow
+        Write-Host "`n[2/5] 跳过准备打包文件" -ForegroundColor Yellow
     }
 
     if ($doPackage) {
-        Write-Host "`n[3/5] 正在调用 NSIS 生成安装包 / Invoking NSIS..." -ForegroundColor Yellow
+        Write-Host "`n[3/5] 正在调用 NSIS 生成安装包..." -ForegroundColor Yellow
         $makensisPath = "D:\NSIS\makensis.exe"
-        if (-not (Test-Path $makensisPath)) { throw "找不到 NSIS / NSIS not found: $makensisPath" }
+        if (-not (Test-Path $makensisPath)) { throw "找不到 NSIS: $makensisPath" }
         
         & $makensisPath "installer\JiTuan.nsi"
-        if ($LASTEXITCODE -ne 0) { throw "NSIS 编译失败 / NSIS compilation failed." }
+        if ($LASTEXITCODE -ne 0) { throw "NSIS 编译失败" }
 
-        if (-not (Test-Path $exePath)) { throw "找不到生成的安装包 / Installer not found" }
-        Write-Host "[成功/Success] 安装包已生成 / Installer generated: $exePath" -ForegroundColor Green
+        if (-not (Test-Path $exePath)) { throw "找不到生成的安装包" }
+        Write-Host "[成功/Success] 安装包已生成: $exePath" -ForegroundColor Green
     } else {
-        Write-Host "`n[3/5] 跳过打包 / Skipping packaging" -ForegroundColor Yellow
+        Write-Host "`n[3/5] 跳过打包" -ForegroundColor Yellow
     }
 
     if ($doRelease) {
-        if (-not (Test-Path $exePath)) { throw "找不到安装包 / Installer not found" }
+        if (-not (Test-Path $exePath)) { throw "找不到安装包" }
 
         $secretPath = "..\secret.txt"
-        if (-not (Test-Path $secretPath)) { throw "未找到 $secretPath / $secretPath not found" }
+        if (-not (Test-Path $secretPath)) { throw "未找到 $secretPath" }
         $token = (Get-Content $secretPath -Raw).Trim()
-        if ([string]::IsNullOrEmpty($token)) { throw "读取 Token 失败 / Failed to read Token" }
+        if ([string]::IsNullOrEmpty($token)) { throw "读取 Token 失败" }
 
-        Write-Host "`n[4/5] 正在推送到 AtomGit / Pushing to AtomGit..." -ForegroundColor Yellow
+        Write-Host "`n[4/5] 正在推送到 AtomGit..." -ForegroundColor Yellow
         git add .
         git diff-index --quiet HEAD
-        if ($LASTEXITCODE -ne 0) { git commit -m "chore: release $tag" } else { Write-Host "[Git] 无变更 / No changes" }
+        if ($LASTEXITCODE -ne 0) { git commit -m "chore: release $tag" } else { Write-Host "[Git] 无变更" }
         git tag -f $tag
 
         $pushUrl = "https://oauth2:${token}@atomgit.com/choked-up-now/JTWin.git"
         git push $pushUrl main -f
         git push $pushUrl $tag -f
         if ($LASTEXITCODE -ne 0) {
-            Write-Host "[警告/Warning] Git 推送失败 / Push failed" -ForegroundColor Yellow
+            Write-Host "[警告/Warning] Git 推送失败" -ForegroundColor Yellow
         } else {
-            Write-Host "[成功/Success] 推送成功 / Pushed" -ForegroundColor Green
+            Write-Host "[成功/Success] 推送成功" -ForegroundColor Green
         }
     } else {
-        Write-Host "`n[4/5] 跳过 Git 推送 / Skipping push" -ForegroundColor Yellow
+        Write-Host "`n[4/5] 跳过 Git 推送" -ForegroundColor Yellow
     }
 
     if ($doRelease) {
-        Write-Host "`n[5/5] 正在创建 AtomGit Release / Creating Release..." -ForegroundColor Yellow
+        Write-Host "`n[5/5] 正在创建 AtomGit Release..." -ForegroundColor Yellow
 
         $headers = @{ "PRIVATE-TOKEN" = $token }
         $apiBase = "https://api.atomgit.com/api/v5"
@@ -204,25 +210,25 @@ try {
 
         try {
             $response = Invoke-RestMethod -Uri $releaseApiUrl -Method Post -Headers $headers -ContentType "application/json; charset=utf-8" -Body $utf8Bytes -ErrorAction Stop
-            Write-Host "[成功/Success] Release 创建成功 / Release created!" -ForegroundColor Green
+            Write-Host "[成功/Success] Release 创建成功" -ForegroundColor Green
         } catch {
             $statusCode = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
             if ($statusCode -eq 409) {
-                Write-Host "[警告/Warning] Release 已存在，尝试更新 / Updating existing Release..." -ForegroundColor Yellow
+                Write-Host "[警告/Warning] Release 已存在，尝试更新..." -ForegroundColor Yellow
                 $updateApiUrl = "${apiBase}/repos/${repoOwner}/${repoName}/releases/${tag}"
                 try {
                     $patchResponse = Invoke-RestMethod -Uri $updateApiUrl -Method Patch -Headers $headers -ContentType "application/json; charset=utf-8" -Body $utf8Bytes -ErrorAction Stop
-                    Write-Host "[成功/Success] 已有 Release 已更新 / Release updated!" -ForegroundColor Green
+                    Write-Host "[成功/Success] 已有 Release 已更新" -ForegroundColor Green
                 } catch {
-                    Write-Host "[警告/Warning] 无法更新 Release / Failed to update Release" -ForegroundColor Yellow
+                    Write-Host "[警告/Warning] 无法更新 Release" -ForegroundColor Yellow
                 }
             } else {
-                throw "创建 Release 失败 / Failed to create Release: $($_.Exception.Message)"
+                throw "创建 Release 失败: $($_.Exception.Message)"
             }
         }
 
         $fileName = Split-Path $exePath -Leaf
-        Write-Host "[信息/Info] 正在获取附件上传地址 / Getting upload URL..." -ForegroundColor Yellow
+        Write-Host "[信息/Info] 获取上传地址..." -ForegroundColor Yellow
         $uploadUrlApi = "${apiBase}/repos/${repoOwner}/${repoName}/releases/${tag}/upload_url?file_name=${fileName}"
         
         try {
@@ -231,7 +237,7 @@ try {
             $uploadHeaders = @{}
             $uploadMeta.headers.PSObject.Properties | ForEach-Object { $uploadHeaders[$_.Name] = $_.Value }
 
-            Write-Host "[信息/Info] 正在上传安装包 / Uploading installer..." -ForegroundColor Yellow
+            Write-Host "[信息/Info] 上传安装包..." -ForegroundColor Yellow
             
             $client = [System.Net.Http.HttpClient]::new()
             
@@ -249,29 +255,28 @@ try {
             $resultJson = $result.Content.ReadAsStringAsync().Result
 
             if ($result.IsSuccessStatusCode) {
-                Write-Host "[成功/Success] 附件上传成功 / Attachment uploaded!" -ForegroundColor Green
+                Write-Host "[成功/Success] 附件上传成功" -ForegroundColor Green
                 Write-Host "=========================================" -ForegroundColor Cyan
-                Write-Host "🎉 Release pipeline completed / 发版流程圆满结束！" -ForegroundColor Cyan
+                Write-Host "🎉 发版流程圆满结束！" -ForegroundColor Cyan
                 Write-Host "=========================================" -ForegroundColor Cyan
             } else {
-                throw "附件上传失败 / Upload failed ($($result.StatusCode)): $resultJson"
+                throw "上传失败 ($($result.StatusCode)): $resultJson"
             }
         } catch {
-            Write-Host "[错误/Error] 上传异常 / Upload error: $($_.Exception.Message)" -ForegroundColor Red
+            Write-Host "[错误/Error] 上传异常: $($_.Exception.Message)" -ForegroundColor Red
         } finally {
             if ($fileStream) { $fileStream.Dispose() }
             if ($client) { $client.Dispose() }
         }
     } else {
-        Write-Host "`n[5/5] 跳过 Release 上传 / Skipping Release upload" -ForegroundColor Yellow
+        Write-Host "`n[5/5] 跳过 Release 上传" -ForegroundColor Yellow
         Write-Host "=========================================" -ForegroundColor Cyan
-        Write-Host "构建完成（未发版）/ Build complete." -ForegroundColor Cyan
-        Write-Host "产物位于 / Artifacts: $releaseDir & $exePath" -ForegroundColor Cyan
+        Write-Host "构建完成。产物位于: $releaseDir & $exePath" -ForegroundColor Cyan
         Write-Host "=========================================" -ForegroundColor Cyan
     }
 
 } catch {
-    Write-Host "`n❌ [致命错误 / Fatal] $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "`n❌ [致命错误] $($_.Exception.Message)" -ForegroundColor Red
 }
 
 Read-Host "`n按回车键退出 / Press Enter to exit..."

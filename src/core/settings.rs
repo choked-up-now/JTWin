@@ -2,7 +2,7 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
-use crate::core::paths;
+use crate::core::sys;
 
 #[derive(Serialize, Deserialize, Default, Clone)]
 pub struct AppSettings {
@@ -10,7 +10,7 @@ pub struct AppSettings {
 }
 
 pub fn get_settings_path() -> PathBuf {
-    paths::get_config_dir().join("settings.json")
+    sys::get_config_dir().join("settings.json")
 }
 
 pub fn load_settings() -> AppSettings {

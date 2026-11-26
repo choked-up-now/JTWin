@@ -1,3 +1,14 @@
+use std::sync::Once;
+
+static INIT: Once = Once::new();
+
+pub fn init_crypto() {
+    INIT.call_once(|| {
+        rustls::crypto::ring::default_provider()
+            .install_default()
+            .expect("Failed to install ring crypto provider");
+    });
+}
 use anyhow::Result;
 use semver::Version;
 use serde::Deserialize;
