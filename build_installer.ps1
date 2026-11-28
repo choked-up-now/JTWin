@@ -58,9 +58,16 @@ try {
     $releaseDir = "installer\JiTuan_Release"
     $outputDir = "installer\Output"
     $exePath = "$outputDir\JiTuan_v${version}_Setup.exe"
+    
+    # 修复 WSL 路径转义问题，使用正斜杠
     $linuxTarPath = "$outputDir\JiTuan-${tag}-Linux-x86_64.tar.gz"
+    $linuxTarPathWsl = "/mnt/e/JiTuan/JiTuanWin/installer/Output/JiTuan-${tag}-Linux-x86_64.tar.gz"
     
     $targetDir = "D:\Rust\target\x86_64-pc-windows-gnullvm\release"
+
+    # 顺手清理一下上次跑错位置生成的垃圾文件
+    $junkTar = "installerOutputJiTuan-v0.19.2-Linux-x86_64.tar.gz"
+    if (Test-Path $junkTar) { Remove-Item $junkTar -Force }
 
     if ($doBuild -and (Test-Path $releaseDir)) {
         Write-Host "[信息/Info] 清理历史产物 / Cleaning old artifacts..." -ForegroundColor Yellow
@@ -113,6 +120,7 @@ try {
         Copy-Item "$targetDir\jituan-hash.exe" -Destination "$releaseDir\" -Force
 
         Write-Host "`n-> 编译 Linux 全功能版本 (通过 WSL)..." -ForegroundColor Magenta
+        # 此处直接使用 WSL 编译
         wsl bash -c "source ~/.cargo/env && cd /mnt/e/JiTuan/JiTuanWin && cargo build --release --features full"
         if ($LASTEXITCODE -ne 0) { throw "编译 Linux 版本失败" }
 
@@ -146,9 +154,9 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "NSIS 编译失败" }
         Write-Host "[成功/Success] Windows 安装包已生成: $exePath" -ForegroundColor Green
 
-        # Linux tar.gz 压缩包
+        # Linux tar.gz 压缩包（使用正斜杠路径）
         Write-Host "-> 正在打包 Linux 产物..." -ForegroundColor Cyan
-        wsl bash -c "source ~/.cargo/env && cd /mnt/e/JiTuan/JiTuanWin/target/release && tar -czvf /mnt/e/JiTuan/JiTuanWin/$linuxTarPath jituan jituan-cli jituan-p2p jituan-ftp jituan-hash jituan-gui ../../LICENSE ../../NOTICE"
+        wsl bash -c "source ~/.cargo/env && cd /mnt/e/JiTuan/JiTuanWin/target/release && tar -czvf $linuxTarPathWsl jituan jituan-cli jituan-p2p jituan-ftp jituan-hash jituan-gui ../../LICENSE ../../NOTICE"
         if ($LASTEXITCODE -ne 0) { throw "Linux 打包失败" }
         Write-Host "[成功/Success] Linux 压缩包已生成: $linuxTarPath" -ForegroundColor Green
 
