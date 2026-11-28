@@ -1,5 +1,7 @@
 use std::path::PathBuf;
 use std::process::Command;
+use std::io::Write;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 pub fn get_config_dir() -> PathBuf {
     let mut path = std::env::var("XDG_CONFIG_HOME")
@@ -43,5 +45,16 @@ pub fn compute_hash(path: &str, algo: &str) -> Result<String, String> {
         Ok(hash)
     } else {
         Err(format!("{} 调用失败", cmd))
+    }
+}
+
+pub fn write_log(level: &str, msg: &str) {
+    let mut log_path = get_config_dir();
+    log_path.push("jituan.log");
+    
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(log_path) {
+        let _ = writeln!(file, "[{}] [{}] {}", now, level, msg);
     }
 }

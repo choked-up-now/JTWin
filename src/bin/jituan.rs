@@ -19,6 +19,9 @@ const IDLE_EXIT_GRACE: Duration = Duration::from_secs(30);
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    // 【新增】全局安装 rustls 默认加密提供者
+    let _ = rustls::crypto::ring::default_provider().install_default();
+
     if let Err(e) = run().await {
         let mut log_path = sys::get_config_dir();
         log_path.push("core_error.log");
