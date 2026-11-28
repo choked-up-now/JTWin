@@ -124,7 +124,7 @@ impl eframe::App for JituanApp {
         // ================== 设置窗口 ==================
         if self.is_settings_open && !restarting && fatal.is_none() {
             let mut open = true;
-            egui::Window::new(format!("⚙️ {}", self.i18n.t("btn.settings")))
+            egui::Window::new(format!("{}", self.i18n.t("btn.settings")))
                 .open(&mut open)
                 .resizable(false)
                 .collapsible(false)
@@ -187,7 +187,7 @@ impl eframe::App for JituanApp {
                         Some(p) => format!("当前字体: {}", p),
                         None => "当前使用系统默认字体".to_string(),
                     });
-                    if ui.button("📂 选择自定义字体 (TTF/TTC)").clicked() {
+                    if ui.button("选择自定义字体 (TTF/TTC)").clicked() {
                         if let Some(path) = rfd::FileDialog::new()
                             .add_filter("Font", &["ttf", "ttc", "otf"])
                             .pick_file()
@@ -309,14 +309,14 @@ impl eframe::App for JituanApp {
 
             ui.horizontal(|ui| {
                 ui.heading(
-                    egui::RichText::new(format!("🌊 {}", self.i18n.t("app.title")))
+                    egui::RichText::new(format!("{}", self.i18n.t("app.title")))
                         .size(24.0)
                         .strong(),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
                         .add(
-                            egui::Button::new(format!("⚙️ {}", self.i18n.t("btn.settings")))
+                            egui::Button::new(format!("{}", self.i18n.t("btn.settings")))
                                 .min_size(egui::vec2(80.0, 28.0)),
                         )
                         .clicked()
@@ -350,7 +350,7 @@ impl eframe::App for JituanApp {
                     .show(ui, |ui| {
                         ui.colored_label(
                             egui::Color32::YELLOW,
-                            "⏳ 正在安装更新并重启，请稍候...",
+                            "正在安装更新并重启，请稍候...",
                         );
                     });
                 ui.add_space(10.0);
@@ -361,7 +361,7 @@ impl eframe::App for JituanApp {
                     .fill(egui::Color32::from_rgb(60, 20, 20))
                     .inner_margin(egui::Margin::same(10.0))
                     .show(ui, |ui| {
-                        ui.colored_label(egui::Color32::RED, format!("❌ {}", err));
+                        ui.colored_label(egui::Color32::RED, format!("{}", err));
                     });
                 ui.add_space(10.0);
             }
@@ -374,7 +374,7 @@ impl eframe::App for JituanApp {
                         ui.horizontal(|ui| {
                             ui.colored_label(
                                 egui::Color32::YELLOW,
-                                format!("🎉 发现新版本 v{}", new_ver),
+                                format!("发现新版本 v{}", new_ver),
                             );
                             if ui.button("立即更新并重启").clicked() {
                                 let _ = self.send(&Command::InstallUpdate {
@@ -607,7 +607,7 @@ impl eframe::App for JituanApp {
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
                                             if ui
-                                                .button(format!("⚡ 智能执行 .{}", ext))
+                                                .button(format!("智能执行 .{}", ext))
                                                 .clicked()
                                             {
                                                 let _ = self.send(&Command::RunPostAction {
@@ -623,13 +623,13 @@ impl eframe::App for JituanApp {
                                 ui.add_space(5.0);
                                 match hash_res {
                                     HashStatus::Verified { algorithm, hash } => {
-                                        ui.colored_label(egui::Color32::GREEN, format!("✅ {} 校验通过: {}", algorithm, hash));
+                                        ui.colored_label(egui::Color32::GREEN, format!("{} 校验通过: {}", algorithm, hash));
                                     }
                                     HashStatus::Mismatch { expected, actual } => {
-                                        ui.colored_label(egui::Color32::RED, format!("❌ 校验失败!\n预期: {}\n实际: {}", expected, actual));
+                                        ui.colored_label(egui::Color32::RED, format!("校验失败!\n预期: {}\n实际: {}", expected, actual));
                                     }
                                     HashStatus::Unsupported { expected, error } => {
-                                        ui.colored_label(egui::Color32::YELLOW, format!("⚠️ 无法校验 {}: {}", expected, error));
+                                        ui.colored_label(egui::Color32::YELLOW, format!("无法校验 {}: {}", expected, error));
                                     }
                                 }
                             }
@@ -770,7 +770,7 @@ fn apply_event(state: &mut SharedState, ev: Event) -> bool {
         }
         Event::ActionDone { ok, message } => {
             state.action_message =
-                Some(format!("{} {}", if ok { "✅" } else { "❌" }, message));
+                Some(format!("{} {}", if ok { "成功" } else { "失败" }, message));
         }
         Event::HelloAck { .. } => {}
         Event::Fatal { error } => {

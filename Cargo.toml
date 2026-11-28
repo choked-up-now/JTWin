@@ -1,6 +1,6 @@
 [package]
 name = "jituan"
-version = "0.19.1"
+version = "0.19.2"
 edition = "2024"
 license = "AGPL-3.0-only"
 
@@ -68,5 +68,5 @@ full = ["cli", "gui", "p2p", "ftp", "hash"]
 lto = "fat"
 codegen-units = 1
 opt-level = "z"
-strip = true          # 恢复：剥离符号表
-panic = "abort"       # 恢复：崩溃不展开堆栈，大幅减小体积
+strip = true
+panic = "abort"

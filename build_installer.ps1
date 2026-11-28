@@ -56,7 +56,9 @@ try {
     Write-Host "[信息/Info] 当前版本 / Current version: $tag"
 
     $releaseDir = "installer\JiTuan_Release"
-    $exePath = "installer\Output\JiTuan_v${version}_Setup.exe"
+    $outputDir = "installer\Output"
+    $exePath = "$outputDir\JiTuan_v${version}_Setup.exe"
+    $linuxTarPath = "$outputDir\JiTuan-${tag}-Linux-x86_64.tar.gz"
     
     $targetDir = "D:\Rust\target\x86_64-pc-windows-gnullvm\release"
 
@@ -74,42 +76,47 @@ try {
         $nsiContent = $nsiContent -replace '!define APP_VERSION ".*"', "!define APP_VERSION `"$version`""
         [System.IO.File]::WriteAllText((Resolve-Path $nsiPath), $nsiContent, (New-Object System.Text.UTF8Encoding($true)))
         if (-not (Test-Path $releaseDir)) { New-Item -ItemType Directory -Path $releaseDir | Out-Null }
+        if (-not (Test-Path $outputDir)) { New-Item -ItemType Directory -Path $outputDir | Out-Null }
     }
 
     if ($doBuild) {
         Write-Host "`n[1/5] 正在编译 Release 版本 / Compiling Release build..." -ForegroundColor Yellow
 
-        Write-Host "-> 编译 Headless 主程序..." -ForegroundColor Cyan
+        Write-Host "-> 编译 Windows Headless 主程序..." -ForegroundColor Cyan
         cargo build --release --target x86_64-pc-windows-gnullvm --bin jituan
-        if ($LASTEXITCODE -ne 0) { throw "编译主程序失败" }
+        if ($LASTEXITCODE -ne 0) { throw "编译 Windows 主程序失败" }
         Copy-Item "$targetDir\jituan.exe" -Destination "$releaseDir\" -Force
 
-        Write-Host "-> 编译 GUI 插件..." -ForegroundColor Cyan
+        Write-Host "-> 编译 Windows GUI 插件..." -ForegroundColor Cyan
         cargo build --release --target x86_64-pc-windows-gnullvm --features gui --bin jituan-gui
-        if ($LASTEXITCODE -ne 0) { throw "编译 GUI 插件失败" }
+        if ($LASTEXITCODE -ne 0) { throw "编译 Windows GUI 插件失败" }
         Copy-Item "$targetDir\jituan-gui.exe" -Destination "$releaseDir\" -Force
 
-        Write-Host "-> 编译 CLI 前端 (纯 IPC)..." -ForegroundColor Cyan
+        Write-Host "-> 编译 Windows CLI 前端..." -ForegroundColor Cyan
         cargo build --release --target x86_64-pc-windows-gnullvm --features cli --bin jituan-cli
-        if ($LASTEXITCODE -ne 0) { throw "编译 CLI 失败" }
+        if ($LASTEXITCODE -ne 0) { throw "编译 Windows CLI 失败" }
         Copy-Item "$targetDir\jituan-cli.exe" -Destination "$releaseDir\" -Force
 
-        Write-Host "-> 编译 P2P 引擎插件..." -ForegroundColor Cyan
+        Write-Host "-> 编译 Windows P2P 引擎插件..." -ForegroundColor Cyan
         cargo build --release --target x86_64-pc-windows-gnullvm --features p2p --bin jituan-p2p
-        if ($LASTEXITCODE -ne 0) { throw "编译 P2P 插件失败" }
+        if ($LASTEXITCODE -ne 0) { throw "编译 Windows P2P 插件失败" }
         Copy-Item "$targetDir\jituan-p2p.exe" -Destination "$releaseDir\" -Force
 
-        Write-Host "-> 编译 FTP 引擎插件..." -ForegroundColor Cyan
+        Write-Host "-> 编译 Windows FTP 引擎插件..." -ForegroundColor Cyan
         cargo build --release --target x86_64-pc-windows-gnullvm --features ftp --bin jituan-ftp
-        if ($LASTEXITCODE -ne 0) { throw "编译 FTP 插件失败" }
+        if ($LASTEXITCODE -ne 0) { throw "编译 Windows FTP 插件失败" }
         Copy-Item "$targetDir\jituan-ftp.exe" -Destination "$releaseDir\" -Force
 
-        Write-Host "-> 编译 Hash 校验插件..." -ForegroundColor Cyan
+        Write-Host "-> 编译 Windows Hash 校验插件..." -ForegroundColor Cyan
         cargo build --release --target x86_64-pc-windows-gnullvm --features hash --bin jituan-hash
-        if ($LASTEXITCODE -ne 0) { throw "编译 Hash 插件失败" }
+        if ($LASTEXITCODE -ne 0) { throw "编译 Windows Hash 插件失败" }
         Copy-Item "$targetDir\jituan-hash.exe" -Destination "$releaseDir\" -Force
 
-        Write-Host "`n[产物体积 / Artifact Sizes]" -ForegroundColor Cyan
+        Write-Host "`n-> 编译 Linux 全功能版本 (通过 WSL)..." -ForegroundColor Magenta
+        wsl bash -c "source ~/.cargo/env && cd /mnt/e/JiTuan/JiTuanWin && cargo build --release --features full"
+        if ($LASTEXITCODE -ne 0) { throw "编译 Linux 版本失败" }
+
+        Write-Host "`n[Windows 产物体积 / Windows Artifact Sizes]" -ForegroundColor Cyan
         Get-ChildItem "$releaseDir\jituan*.exe" |
             Sort-Object Name |
             ForEach-Object { Write-Host ("  {0,-22} {1,8:N2} MB" -f $_.Name, ($_.Length / 1MB)) }
@@ -130,21 +137,27 @@ try {
     }
 
     if ($doPackage) {
-        Write-Host "`n[3/5] 正在调用 NSIS 生成安装包..." -ForegroundColor Yellow
+        Write-Host "`n[3/5] 正在生成安装包与压缩包..." -ForegroundColor Yellow
+        
+        # Windows NSIS 安装包
         $makensisPath = "D:\NSIS\makensis.exe"
         if (-not (Test-Path $makensisPath)) { throw "找不到 NSIS: $makensisPath" }
-        
         & $makensisPath "installer\JiTuan.nsi"
         if ($LASTEXITCODE -ne 0) { throw "NSIS 编译失败" }
+        Write-Host "[成功/Success] Windows 安装包已生成: $exePath" -ForegroundColor Green
 
-        if (-not (Test-Path $exePath)) { throw "找不到生成的安装包" }
-        Write-Host "[成功/Success] 安装包已生成: $exePath" -ForegroundColor Green
+        # Linux tar.gz 压缩包
+        Write-Host "-> 正在打包 Linux 产物..." -ForegroundColor Cyan
+        wsl bash -c "source ~/.cargo/env && cd /mnt/e/JiTuan/JiTuanWin/target/release && tar -czvf /mnt/e/JiTuan/JiTuanWin/$linuxTarPath jituan jituan-cli jituan-p2p jituan-ftp jituan-hash jituan-gui ../../LICENSE ../../NOTICE"
+        if ($LASTEXITCODE -ne 0) { throw "Linux 打包失败" }
+        Write-Host "[成功/Success] Linux 压缩包已生成: $linuxTarPath" -ForegroundColor Green
+
     } else {
         Write-Host "`n[3/5] 跳过打包" -ForegroundColor Yellow
     }
 
     if ($doRelease) {
-        if (-not (Test-Path $exePath)) { throw "找不到安装包" }
+        if (-not (Test-Path $exePath)) { throw "找不到 Windows 安装包" }
 
         $secretPath = "..\secret.txt"
         if (-not (Test-Path $secretPath)) { throw "未找到 $secretPath" }
@@ -226,51 +239,59 @@ try {
             }
         }
 
-        $fileName = Split-Path $exePath -Leaf
-        Write-Host "[信息/Info] 获取上传地址..." -ForegroundColor Yellow
-        $uploadUrlApi = "${apiBase}/repos/${repoOwner}/${repoName}/releases/${tag}/upload_url?file_name=${fileName}"
-        
-        try {
-            $uploadMeta = Invoke-RestMethod -Uri $uploadUrlApi -Method Get -Headers $headers -ErrorAction Stop
-            $signedUrl = $uploadMeta.url
-            $uploadHeaders = @{}
-            $uploadMeta.headers.PSObject.Properties | ForEach-Object { $uploadHeaders[$_.Name] = $_.Value }
+        # ==================== 多附件上传 ====================
+        $filesToUpload = @()
+        if (Test-Path $exePath) { $filesToUpload += $exePath }
+        if (Test-Path $linuxTarPath) { $filesToUpload += $linuxTarPath }
 
-            Write-Host "[信息/Info] 上传安装包..." -ForegroundColor Yellow
+        foreach ($file in $filesToUpload) {
+            $fileName = Split-Path $file -Leaf
+            Write-Host "[信息/Info] 获取 $fileName 上传地址..." -ForegroundColor Yellow
+            $uploadUrlApi = "${apiBase}/repos/${repoOwner}/${repoName}/releases/${tag}/upload_url?file_name=${fileName}"
             
-            $client = [System.Net.Http.HttpClient]::new()
-            
-            foreach ($key in $uploadHeaders.Keys) {
-                if ($key -eq "Content-Type") { continue }
-                $client.DefaultRequestHeaders.Add($key, $uploadHeaders[$key])
+            try {
+                $uploadMeta = Invoke-RestMethod -Uri $uploadUrlApi -Method Get -Headers $headers -ErrorAction Stop
+                $signedUrl = $uploadMeta.url
+                $uploadHeaders = @{}
+                $uploadMeta.headers.PSObject.Properties | ForEach-Object { $uploadHeaders[$_.Name] = $_.Value }
+
+                Write-Host "[信息/Info] 上传 $fileName ..." -ForegroundColor Yellow
+                
+                $client = [System.Net.Http.HttpClient]::new()
+                
+                foreach ($key in $uploadHeaders.Keys) {
+                    if ($key -eq "Content-Type") { continue }
+                    $client.DefaultRequestHeaders.Add($key, $uploadHeaders[$key])
+                }
+
+                $fileStream = [System.IO.File]::OpenRead((Resolve-Path $file))
+                $streamContent = [System.Net.Http.StreamContent]::new($fileStream)
+                $contentType = if ($uploadHeaders["Content-Type"]) { $uploadHeaders["Content-Type"] } else { "application/octet-stream" }
+                $streamContent.Headers.ContentType = [System.Net.Http.Headers.MediaTypeHeaderValue]::Parse($contentType)
+
+                $result = $client.PutAsync($signedUrl, $streamContent).Result
+                $resultJson = $result.Content.ReadAsStringAsync().Result
+
+                if ($result.IsSuccessStatusCode) {
+                    Write-Host "[成功/Success] $fileName 上传成功" -ForegroundColor Green
+                } else {
+                    Write-Host "[错误/Error] $fileName 上传失败 ($($result.StatusCode)): $resultJson" -ForegroundColor Red
+                }
+            } catch {
+                Write-Host "[错误/Error] $fileName 上传异常: $($_.Exception.Message)" -ForegroundColor Red
+            } finally {
+                if ($fileStream) { $fileStream.Dispose() }
+                if ($client) { $client.Dispose() }
             }
-
-            $fileStream = [System.IO.File]::OpenRead((Resolve-Path $exePath))
-            $streamContent = [System.Net.Http.StreamContent]::new($fileStream)
-            $contentType = if ($uploadHeaders["Content-Type"]) { $uploadHeaders["Content-Type"] } else { "application/octet-stream" }
-            $streamContent.Headers.ContentType = [System.Net.Http.Headers.MediaTypeHeaderValue]::Parse($contentType)
-
-            $result = $client.PutAsync($signedUrl, $streamContent).Result
-            $resultJson = $result.Content.ReadAsStringAsync().Result
-
-            if ($result.IsSuccessStatusCode) {
-                Write-Host "[成功/Success] 附件上传成功" -ForegroundColor Green
-                Write-Host "=========================================" -ForegroundColor Cyan
-                Write-Host "🎉 发版流程圆满结束！" -ForegroundColor Cyan
-                Write-Host "=========================================" -ForegroundColor Cyan
-            } else {
-                throw "上传失败 ($($result.StatusCode)): $resultJson"
-            }
-        } catch {
-            Write-Host "[错误/Error] 上传异常: $($_.Exception.Message)" -ForegroundColor Red
-        } finally {
-            if ($fileStream) { $fileStream.Dispose() }
-            if ($client) { $client.Dispose() }
         }
+
+        Write-Host "=========================================" -ForegroundColor Cyan
+        Write-Host "🎉 发版流程圆满结束！" -ForegroundColor Cyan
+        Write-Host "=========================================" -ForegroundColor Cyan
     } else {
         Write-Host "`n[5/5] 跳过 Release 上传" -ForegroundColor Yellow
         Write-Host "=========================================" -ForegroundColor Cyan
-        Write-Host "构建完成。产物位于: $releaseDir & $exePath" -ForegroundColor Cyan
+        Write-Host "构建完成。产物位于: $releaseDir, $exePath, $linuxTarPath" -ForegroundColor Cyan
         Write-Host "=========================================" -ForegroundColor Cyan
     }
 
