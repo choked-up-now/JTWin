@@ -1,3 +1,5 @@
+// Copyright (C) 2026 choked-up-now
+// SPDX-License-Identifier: AGPL-3.0-only
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::fs;

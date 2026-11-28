@@ -1,3 +1,5 @@
+// Copyright (C) 2026 choked-up-now
+// SPDX-License-Identifier: AGPL-3.0-only
 use crate::core::models::Task;
 use anyhow::{Context, Result};
 use std::path::Path;

@@ -1,3 +1,5 @@
+// Copyright (C) 2026 choked-up-now
+// SPDX-License-Identifier: AGPL-3.0-only
 use clap::Parser;
 use std::io::Write;
 use std::path::PathBuf;

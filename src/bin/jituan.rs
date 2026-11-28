@@ -1,6 +1,9 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
+// Copyright (C) 2026 choked-up-now
+// SPDX-License-Identifier: AGPL-3.0-only
 use anyhow::{bail, Context, Result};
+use jituan_core::core::ipc::client::IpcClient;
 use jituan_core::core::ipc::protocol::{Command, Event, PROTOCOL_VERSION};
 use jituan_core::core::task::manager::TaskManager;
 use jituan_core::core::{sys, updater};
@@ -19,13 +22,15 @@ const IDLE_EXIT_GRACE: Duration = Duration::from_secs(30);
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    // 【新增】全局安装 rustls 默认加密提供者
+    std::panic::set_hook(Box::new(|info| {
+        let msg = format!("Panic: {:?}\nLocation: {:?}", info.payload(), info.location());
+        sys::write_log("PANIC", &msg);
+    }));
+
     let _ = rustls::crypto::ring::default_provider().install_default();
 
     if let Err(e) = run().await {
-        let mut log_path = sys::get_config_dir();
-        log_path.push("core_error.log");
-        let _ = std::fs::write(&log_path, format!("启动失败: {:?}\n", e));
+        sys::write_log("FATAL", &format!("启动失败: {:?}", e));
         return Err(e);
     }
     Ok(())
@@ -223,7 +228,7 @@ async fn read_command<R: AsyncBufReadExt + Unpin>(r: &mut R) -> Result<Option<Co
 }
 
 fn endpoint_path() -> PathBuf {
-    sys::get_config_dir().join("core.endpoint")
+    IpcClient::endpoint_path()
 }
 
 fn read_endpoint_file() -> Option<SocketAddr> {

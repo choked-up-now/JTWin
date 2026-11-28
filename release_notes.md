@@ -1,17 +1,18 @@
-# 汲湍 v0.19.2 更新说明
+# 汲湍 v0.20.0 更新说明
 
-本次更新是汲湍迈向全平台的重要里程碑：我们正式发布了首个 Linux 原生版本，并对全局输出进行了纯文本化适配。
+从 v0.20.0 开始，汲湍进入全新的“架构精加工”系列更新。本系列不再增加新功能，而是专注于消除底层技术债、合并重复逻辑、以及进一步打磨代码的极客纯度。
 
-## 跨平台首发
-- **首个 Linux 原生版本**：得益于 v0.18 系列底层的 LLVM/Clang 与 rustls 重构，汲湍现已完美支持在 Linux 原生运行。
-- **极客终端适配**：彻底移除了所有终端输出、提示框和界面中的 Emoji 表情符号。在 Linux 纯字符终端下，彻底告别乱码和排版错位，回归纯净、高效的极客风格。
-- **CLI 极致轻量**：Linux 版 `jituan-cli` 完美继承了微内核架构，剥离了所有 UI 依赖，仅凭 0.59 MB 的体积即可接管所有下载任务。
+## 架构精加工 (Step 1)
+- **抽离 IPC 客户端**：将原本分散在 GUI 和 CLI 代码中极度冗余的“寻找端口、拉起主程序、握手通信”逻辑，全部重构至核心库的 `IpcClient` 中。
+- **彻底消除重复**：GUI 与 CLI 的连接代码被极度精简，不仅维护成本降低，IPC 协议握手流程也获得了统一的错误处理。
 
 ## 体积状态
-- `jituan.exe` (Windows 主程序)：约 2.70 MB
-- `jituan-gui.exe` (Windows GUI)：约 3.17 MB
-- `jituan-cli` (跨平台 CLI)：约 0.59 MB
-- `jituan-p2p` (跨平台 P2P)：约 4.59 MB
+- `jituan.exe` (主程序)：2.70 MB
+- `jituan-gui.exe` (GUI)：3.17 MB
+- `jituan-cli.exe` (CLI)：0.64 MB
+- `jituan-p2p.exe` (P2P)：4.59 MB
+- `jituan-ftp.exe` (FTP)：1.81 MB
+- `jituan-hash.exe` (Hash)：0.54 MB
 
-## 下一步计划
-- 继续完善 Linux 桌面环境的 GUI 适配。
+## 下一步计划 (Step 2)
+- 开始将 `engine.rs` 与 `storage.rs` 的下载引擎核心抽离，为打造独立的 `jituan-http.exe` 插件做准备。

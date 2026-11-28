@@ -1,11 +1,15 @@
+// Copyright (C) 2026 choked-up-now
+// SPDX-License-Identifier: AGPL-3.0-only
+
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 use eframe::egui;
-use jituan_core::core::ipc::protocol::{Command, Event, HashStatus, PROTOCOL_VERSION};
+use jituan_core::core::ipc::client::IpcClient;
+use jituan_core::core::ipc::protocol::{Command, Event, HashStatus};
 use jituan_core::core::{engine, i18n::I18n, mirror, settings, sys, task, updater};
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{SocketAddr, TcpStream};
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
@@ -652,88 +656,6 @@ impl eframe::App for JituanApp {
     }
 }
 
-fn endpoint_path() -> PathBuf {
-    sys::get_config_dir().join("core.endpoint")
-}
-
-fn try_connect() -> Option<TcpStream> {
-    let addr: SocketAddr = std::fs::read_to_string(endpoint_path())
-        .ok()?
-        .trim()
-        .parse()
-        .ok()?;
-    TcpStream::connect_timeout(&addr, Duration::from_millis(500)).ok()
-}
-
-fn launch_core() -> anyhow::Result<()> {
-    let exe = std::env::current_exe()?
-        .parent()
-        .ok_or_else(|| anyhow::anyhow!("无法获取程序目录"))?
-        .join(if cfg!(windows) { "jituan.exe" } else { "jituan" });
-    if !exe.exists() {
-        anyhow::bail!("找不到主程序 {}", exe.display());
-    }
-    std::process::Command::new(exe).arg("--no-gui").spawn()?;
-    Ok(())
-}
-
-fn connect_to_core() -> anyhow::Result<TcpStream> {
-    if let Some(s) = try_connect() {
-        return Ok(s);
-    }
-    launch_core()?;
-    for _ in 0..100 {
-        std::thread::sleep(Duration::from_millis(100));
-        if let Some(s) = try_connect() {
-            return Ok(s);
-        }
-    }
-    anyhow::bail!("主程序启动超时（10 秒）")
-}
-
-fn handshake(stream: &mut TcpStream) -> anyhow::Result<()> {
-    stream.set_read_timeout(Some(Duration::from_secs(10)))?;
-
-    let hello = serde_json::to_string(&Command::Hello {
-        protocol_version: PROTOCOL_VERSION,
-    })?;
-    stream.write_all(hello.as_bytes())?;
-    stream.write_all(b"\n")?;
-    stream.flush()?;
-
-    let mut buf = Vec::new();
-    let mut byte = [0u8; 1];
-    loop {
-        match stream.read(&mut byte) {
-            Ok(0) => anyhow::bail!("主程序未响应握手"),
-            Ok(1) => {
-                if byte[0] == b'\n' {
-                    break;
-                }
-                buf.push(byte[0]);
-            }
-            Ok(_) => unreachable!(),
-            Err(e)
-                if e.kind() == std::io::ErrorKind::WouldBlock
-                    || e.kind() == std::io::ErrorKind::TimedOut =>
-            {
-                anyhow::bail!("等待握手响应超时")
-            }
-            Err(e) => anyhow::bail!("读取握手响应失败: {}", e),
-        }
-    }
-
-    stream.set_read_timeout(None)?;
-    let line = String::from_utf8(buf)?;
-    match serde_json::from_str::<Event>(line.trim())? {
-        Event::HelloAck {
-            protocol_version, ..
-        } if protocol_version == PROTOCOL_VERSION => Ok(()),
-        Event::Fatal { error } => anyhow::bail!("{}", error),
-        _ => anyhow::bail!("协议握手失败"),
-    }
-}
-
 fn apply_event(state: &mut SharedState, ev: Event) -> bool {
     match ev {
         Event::Progress {
@@ -790,20 +712,15 @@ fn show_fatal_error(msg: &str) {
 }
 
 fn main() -> eframe::Result<()> {
-    let mut stream = match connect_to_core() {
-        Ok(s) => s,
+    let client = match IpcClient::connect() {
+        Ok(c) => c,
         Err(e) => {
             show_fatal_error(&format!("无法连接到汲湍主程序：{}", e));
             return Ok(());
         }
     };
 
-    if let Err(e) = handshake(&mut stream) {
-        show_fatal_error(&format!("与主程序通信失败：{}", e));
-        return Ok(());
-    }
-
-    let read_stream = match stream.try_clone() {
+    let read_stream = match client.get_cloned_read_stream() {
         Ok(s) => s,
         Err(e) => {
             show_fatal_error(&format!("无法建立读取通道：{}", e));
@@ -914,6 +831,7 @@ fn main() -> eframe::Result<()> {
                 ctx_clone.request_repaint();
             });
 
+            let stream = client.into_write_stream();
             Ok(Box::new(JituanApp::new(stream, shared)))
         }),
     )

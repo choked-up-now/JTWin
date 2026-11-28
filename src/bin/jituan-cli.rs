@@ -1,7 +1,10 @@
+// Copyright (C) 2026 choked-up-now
+// SPDX-License-Identifier: AGPL-3.0-only
 use clap::Parser;
-use jituan_core::core::{ipc::protocol::{Command, PROTOCOL_VERSION}, sys, task};
-use std::io::{BufRead, BufReader, Write};
-use std::net::{SocketAddr, TcpStream};
+use jituan_core::core::{
+    ipc::{client::IpcClient, protocol::Command},
+    sys, task
+};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -30,19 +33,7 @@ fn main() -> anyhow::Result<()> {
         None => sys::get_download_dir(),
     };
 
-    let mut stream = connect_to_core()?;
-    let read_stream = stream.try_clone()?;
-    let mut reader = BufReader::new(read_stream);
-
-    let hello = serde_json::to_string(&Command::Hello { protocol_version: PROTOCOL_VERSION })?;
-    writeln!(stream, "{}", hello)?;
-    stream.flush()?;
-
-    let mut line = String::new();
-    reader.read_line(&mut line)?;
-    if !line.contains("hello_ack") {
-        anyhow::bail!("主程序协议握手失败");
-    }
+    let mut client = IpcClient::connect()?;
 
     let task_id = format!("cli-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_millis());
     let engine = task::determine_engine(&raw_url);
@@ -67,9 +58,7 @@ fn main() -> anyhow::Result<()> {
         }
     };
 
-    let cmd_json = serde_json::to_string(&cmd)?;
-    writeln!(stream, "{}", cmd_json)?;
-    stream.flush()?;
+    client.send(&cmd)?;
 
     println!("汲湍任务已派发给后台引擎，等待下载...");
 
@@ -101,7 +90,7 @@ fn main() -> anyhow::Result<()> {
                     let pct = (downloaded as f64 / total as f64 * 100.0) as i32;
                     if pct > last_pct {
                         print!("\r进度: {}% ({:.2}/{:.2} MB)", pct, downloaded as f64/1024.0/1024.0, total as f64/1024.0/1024.0);
-                        std::io::stdout().flush().unwrap();
+                        use std::io::Write; std::io::stdout().flush().unwrap();
                         last_pct = pct;
                     }
                 }
@@ -111,40 +100,9 @@ fn main() -> anyhow::Result<()> {
 
     if args.action && file_path.exists() {
         let action_cmd = Command::RunPostAction { path: file_path.to_string_lossy().to_string() };
-        let json = serde_json::to_string(&action_cmd)?;
-        writeln!(stream, "{}", json)?;
-        stream.flush()?;
+        client.send(&action_cmd)?;
         println!("已通知后台执行后续动作");
     }
 
     Ok(())
-}
-
-fn connect_to_core() -> anyhow::Result<TcpStream> {
-    let endpoint_path = sys::get_config_dir().join("core.endpoint");
-    if let Ok(content) = std::fs::read_to_string(&endpoint_path) {
-        if let Ok(addr) = content.trim().parse::<SocketAddr>() {
-            if let Ok(stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(500)) {
-                return Ok(stream);
-            }
-        }
-    }
-
-    let exe = std::env::current_exe()?.parent().unwrap().join(if cfg!(windows) { "jituan.exe" } else { "jituan" });
-    if !exe.exists() {
-        anyhow::bail!("找不到主程序: {}", exe.display());
-    }
-    std::process::Command::new(exe).arg("--no-gui").spawn()?;
-
-    for _ in 0..50 {
-        std::thread::sleep(Duration::from_millis(100));
-        if let Ok(content) = std::fs::read_to_string(&endpoint_path) {
-            if let Ok(addr) = content.trim().parse::<SocketAddr>() {
-                if let Ok(stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(500)) {
-                    return Ok(stream);
-                }
-            }
-        }
-    }
-    anyhow::bail!("主程序启动超时")
 }

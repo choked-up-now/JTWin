@@ -1,3 +1,5 @@
+// Copyright (C) 2026 choked-up-now
+// SPDX-License-Identifier: AGPL-3.0-only
 use crate::core::ipc::protocol::{Event, HashStatus};
 use crate::core::models::Task;
 use crate::core::{engine, mirror, storage, task};
