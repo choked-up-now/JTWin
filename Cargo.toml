@@ -1,6 +1,6 @@
 [package]
 name = "jituan"
-version = "0.19.0"
+version = "0.19.1"
 edition = "2024"
 license = "AGPL-3.0-only"
 
@@ -58,7 +58,6 @@ url = { version = "2.5", optional = true }
 [features]
 default = []
 gui = ["dep:eframe", "dep:rfd"]
-# CLI 不再依赖 p2p
 cli = ["dep:clap"]
 p2p = ["dep:librqbit", "dep:clap"]
 ftp = ["dep:suppaftp", "dep:url", "dep:clap"]
@@ -69,4 +68,5 @@ full = ["cli", "gui", "p2p", "ftp", "hash"]
 lto = "fat"
 codegen-units = 1
 opt-level = "z"
-strip = true
+strip = true          # 恢复：剥离符号表
+panic = "abort"       # 恢复：崩溃不展开堆栈，大幅减小体积
