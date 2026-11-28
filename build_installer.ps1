@@ -58,7 +58,6 @@ try {
     $releaseDir = "installer\JiTuan_Release"
     $exePath = "installer\Output\JiTuan_v${version}_Setup.exe"
     
-    # 新的编译输出路径 (gnullvm 目标)
     $targetDir = "D:\Rust\target\x86_64-pc-windows-gnullvm\release"
 
     if ($doBuild -and (Test-Path $releaseDir)) {
@@ -90,8 +89,8 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "编译 GUI 插件失败" }
         Copy-Item "$targetDir\jituan-gui.exe" -Destination "$releaseDir\" -Force
 
-        Write-Host "-> 编译 CLI 前端..." -ForegroundColor Cyan
-        cargo build --release --target x86_64-pc-windows-gnullvm --features cli,p2p --bin jituan-cli
+        Write-Host "-> 编译 CLI 前端 (纯 IPC)..." -ForegroundColor Cyan
+        cargo build --release --target x86_64-pc-windows-gnullvm --features cli --bin jituan-cli
         if ($LASTEXITCODE -ne 0) { throw "编译 CLI 失败" }
         Copy-Item "$targetDir\jituan-cli.exe" -Destination "$releaseDir\" -Force
 

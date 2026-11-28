@@ -1,6 +1,6 @@
 [package]
 name = "jituan"
-version = "0.18.1"
+version = "0.19.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 
@@ -40,27 +40,25 @@ required-features = ["cli"]
 [dependencies]
 anyhow = "1.0.104"
 tokio = { version = "1.53.3", features = ["rt-multi-thread", "net", "io-util", "fs", "time", "macros", "sync", "process"] }
-# 替换为纯 Rust 的 rustls
-reqwest = { version = "0.13.5", default-features = false, features = ["stream", "rustls-no-provider"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["stream", "rustls"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 futures-util = { version = "0.3.34", features = ["io"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 semver = "1.0.26"
-ring = "0.17"
 
 # 可选依赖
 clap = { version = "4.5", features = ["derive"], optional = true }
 eframe = { version = "0.28", optional = true }
 librqbit = { version = "9.1", optional = true }
 rfd = { version = "0.14", optional = true }
-# 替换为 async-rustls
 suppaftp = { version = "6.0", features = ["async", "async-rustls"], optional = true }
 url = { version = "2.5", optional = true }
 
 [features]
 default = []
 gui = ["dep:eframe", "dep:rfd"]
+# CLI 不再依赖 p2p
 cli = ["dep:clap"]
 p2p = ["dep:librqbit", "dep:clap"]
 ftp = ["dep:suppaftp", "dep:url", "dep:clap"]
@@ -72,4 +70,3 @@ lto = "fat"
 codegen-units = 1
 opt-level = "z"
 strip = true
-panic = "abort"
