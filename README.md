@@ -1,6 +1,6 @@
 # 汲湍 (JiTuan)
 
-[![Version](https://img.shields.io/badge/version-0.20.2-blue.svg)](https://atomgit.com/choked-up-now/JTWin/releases)
+[![Version](https://img.shields.io/badge/version-0.20.5-blue.svg)](https://atomgit.com/choked-up-now/JTWin/releases)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-green.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey.svg)]()
 [![Language](https://img.shields.io/badge/language-Rust-orange.svg)](https://www.rust-lang.org/)

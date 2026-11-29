@@ -2,74 +2,45 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use clap::Parser;
-use jituan_core::core::{engine, mirror, models::Task, storage, sys, task};
-use std::io::Write;
+use jituan_core::core::{
+    engine,
+    ipc::plugin::{PluginArgs, PluginReporter},
+    mirror,
+    models::Task,
+    storage, sys, task,
+};
 use std::path::Path;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
-#[derive(Parser, Debug)]
-#[command(name = "jituan-http", about = "汲湍 HTTP 引擎插件")]
-struct Args {
-    #[arg(short, long)]
-    url: String,
-    #[arg(short, long)]
-    dir: String,
-    #[arg(long)]
-    task_id: String,
-    #[arg(long)]
-    filename: String,
-    #[arg(long, default_value_t = false)]
-    use_mirror: bool,
-}
-
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let _ = rustls::crypto::ring::default_provider().install_default();
-    let args = Args::parse();
-    let tid = args.task_id.clone();
-    let tid_cb = tid.clone();
-
+    let args = PluginArgs::parse();
+    let reporter = PluginReporter::new(args.task_id.clone());
+    
     // 开启防休眠
     sys::prevent_sleep(true);
 
-    let result = run_http(&args, move |progress, status| {
-        let json = serde_json::json!({
-            "event": "progress",
-            "task_id": &tid_cb,
-            "progress": progress,
-            "status": status,
-        });
-        println!("{}", json);
-        let _ = std::io::stdout().flush();
-    }).await;
+    let result = run_http(&args, &reporter).await;
 
     // 解除防休眠
     sys::prevent_sleep(false);
 
     match result {
         Ok(path) => {
-            println!("{}", serde_json::json!({
-                "event": "done", "task_id": &tid, "path": path,
-            }));
-            let _ = std::io::stdout().flush();
+            reporter.done(&path);
             Ok(())
         }
         Err(e) => {
-            println!("{}", serde_json::json!({
-                "event": "error", "task_id": &tid, "error": e.to_string(),
-            }));
-            let _ = std::io::stdout().flush();
+            reporter.error(&e.to_string());
             eprintln!("HTTP 下载失败: {}", e);
             std::process::exit(1);
         }
     }
 }
 
-async fn run_http(
-    args: &Args,
-    progress_callback: impl Fn(f32, String) + Send + Sync + 'static,
-) -> anyhow::Result<String> {
+async fn run_http(args: &PluginArgs, reporter: &PluginReporter) -> anyhow::Result<String> {
     task::validate_download_url(&args.url)?;
 
     let final_url = if args.use_mirror {
@@ -78,12 +49,13 @@ async fn run_http(
         args.url.clone()
     };
 
+    let filename = args.filename.clone().unwrap_or_else(|| "download.bin".to_string());
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(15))
         .user_agent("Mozilla/5.0")
         .build()?;
 
-    let file_path = Path::new(&args.dir).join(&args.filename);
+    let file_path = Path::new(&args.dir).join(&filename);
     let meta_path = file_path.with_extension("jtdl");
 
     let task_arc: Arc<Mutex<Task>> = if meta_path.exists() {
@@ -125,7 +97,6 @@ async fn run_http(
                 match res {
                     Ok(Ok(())) => {
                         let _ = tokio::fs::remove_file(&meta_for_loop).await;
-                        progress_callback(1.0, "下载完成".to_string());
                         break;
                     }
                     Ok(Err(e)) => {
@@ -146,7 +117,7 @@ async fn run_http(
                         format!("{:.2}/{:.2} MB", t.downloaded_bytes as f64 / 1024.0 / 1024.0, t.total_size as f64 / 1024.0 / 1024.0),
                     )
                 };
-                progress_callback(prog, status);
+                reporter.progress(prog, &status);
 
                 if last_save.elapsed() >= std::time::Duration::from_secs(1) {
                     let t = task_for_loop.lock().await;
@@ -182,7 +153,6 @@ async fn create_new_task(
         anyhow::bail!("服务器未返回有效文件大小 (HTTP {})", res.status());
     }
 
-    // 【核心新增】磁盘空间预检
     if let Some(dir_path) = file_path.parent() {
         if let Some(free_space) = sys::get_free_space(dir_path) {
             if free_space < total_size {
