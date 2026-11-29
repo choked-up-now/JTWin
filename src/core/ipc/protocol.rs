@@ -1,5 +1,6 @@
 // Copyright (C) 2026 choked-up-now
 // SPDX-License-Identifier: AGPL-3.0-only
+
 use serde::{Deserialize, Serialize};
 
 pub const PROTOCOL_VERSION: u32 = 1;
@@ -8,20 +9,14 @@ pub const PROTOCOL_VERSION: u32 = 1;
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum Command {
     Hello { protocol_version: u32 },
-    StartDownload {
-        task_id: String,
-        url: String,
-        dir: String,
-        filename: String,
-        use_mirror: bool,
-        expected_hash: Option<String>,
-    },
     StartPlugin {
         task_id: String,
         engine: String,
         url: String,
         dir: String,
         expected_hash: Option<String>,
+        filename: Option<String>,
+        use_mirror: Option<bool>,
     },
     RunPostAction { path: String },
     CheckUpdate { allow_alpha: bool },

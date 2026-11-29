@@ -6,7 +6,7 @@
 use eframe::egui;
 use jituan_core::core::ipc::client::IpcClient;
 use jituan_core::core::ipc::protocol::{Command, Event, HashStatus};
-use jituan_core::core::{engine, i18n::I18n, mirror, settings, sys, task, updater};
+use jituan_core::core::{i18n::I18n, mirror, settings, sys, task, updater, CURRENT_VERSION};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
@@ -120,8 +120,18 @@ impl eframe::App for JituanApp {
 
         if !self.has_checked_update && !restarting && fatal.is_none() {
             self.has_checked_update = true;
-            let _ = self.send(&Command::CheckUpdate {
-                allow_alpha: self.allow_alpha,
+            let ctx_clone = ctx.clone();
+            let update_state = self.shared.clone();
+            let allow_alpha = self.allow_alpha;
+            std::thread::spawn(move || {
+                let rt = tokio::runtime::Runtime::new().unwrap();
+                rt.block_on(async move {
+                    if let Ok(Some((new_ver, url))) = updater::check_update(allow_alpha).await {
+                        let mut s = update_state.lock().unwrap();
+                        s.update_available = Some((new_ver, url));
+                        ctx_clone.request_repaint();
+                    }
+                });
             });
         }
 
@@ -329,7 +339,7 @@ impl eframe::App for JituanApp {
                     }
                     ui.separator();
                     ui.label(
-                        egui::RichText::new(format!("v{}", updater::CURRENT_VERSION)).weak(),
+                        egui::RichText::new(format!("v{}", CURRENT_VERSION)).weak(),
                     );
                     if ui
                         .add(
@@ -338,8 +348,18 @@ impl eframe::App for JituanApp {
                         )
                         .clicked()
                     {
-                        let _ = self.send(&Command::CheckUpdate {
-                            allow_alpha: self.allow_alpha,
+                        let ctx_clone = ctx.clone();
+                        let update_state = self.shared.clone();
+                        let allow_alpha = self.allow_alpha;
+                        std::thread::spawn(move || {
+                            let rt = tokio::runtime::Runtime::new().unwrap();
+                            rt.block_on(async move {
+                                if let Ok(Some((new_ver, url))) = updater::check_update(allow_alpha).await {
+                                    let mut s = update_state.lock().unwrap();
+                                    s.update_available = Some((new_ver, url));
+                                }
+                                ctx_clone.request_repaint();
+                            });
                         });
                     }
                 });
@@ -381,8 +401,12 @@ impl eframe::App for JituanApp {
                                 format!("发现新版本 v{}", new_ver),
                             );
                             if ui.button("立即更新并重启").clicked() {
-                                let _ = self.send(&Command::InstallUpdate {
-                                    url: download_url.clone(),
+                                let url = download_url.clone();
+                                std::thread::spawn(move || {
+                                    let rt = tokio::runtime::Runtime::new().unwrap();
+                                    rt.block_on(async move {
+                                        let _ = updater::download_and_install(&url).await;
+                                    });
                                 });
                             }
                         });
@@ -495,7 +519,7 @@ impl eframe::App for JituanApp {
                     .clicked()
                 {
                     let raw_url = self.url.clone();
-                    if let Err(e) = engine::validate_download_url(&raw_url) {
+                    if let Err(e) = task::validate_download_url(&raw_url) { // 修改：改为 task::validate_download_url
                         let mut s = self.shared.lock().unwrap();
                         s.fatal = Some(e.to_string());
                         ctx.request_repaint();
@@ -529,21 +553,32 @@ impl eframe::App for JituanApp {
                         };
 
                         let cmd = if let Some(eng) = task::determine_engine(&raw_url) {
+                            let mut use_mirror = None;
+                            let mut filename = None;
+                            
+                            if eng == "http" {
+                                use_mirror = Some(self.use_mirror);
+                                filename = Some(self.file_name.clone());
+                            }
+
                             Command::StartPlugin {
                                 task_id: task_id.clone(),
                                 engine: eng.to_string(),
                                 url: raw_url,
                                 dir: self.save_dir.clone(),
                                 expected_hash,
+                                filename,
+                                use_mirror,
                             }
                         } else {
-                            Command::StartDownload {
+                            Command::StartPlugin {
                                 task_id: task_id.clone(),
+                                engine: "http".to_string(),
                                 url: raw_url,
                                 dir: self.save_dir.clone(),
-                                filename: self.file_name.clone(),
-                                use_mirror: self.use_mirror,
                                 expected_hash,
+                                filename: Some(self.file_name.clone()),
+                                use_mirror: Some(self.use_mirror),
                             }
                         };
 

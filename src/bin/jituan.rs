@@ -1,12 +1,13 @@
-#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
-
 // Copyright (C) 2026 choked-up-now
 // SPDX-License-Identifier: AGPL-3.0-only
+
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
 use anyhow::{bail, Context, Result};
 use jituan_core::core::ipc::client::IpcClient;
 use jituan_core::core::ipc::protocol::{Command, Event, PROTOCOL_VERSION};
 use jituan_core::core::task::manager::TaskManager;
-use jituan_core::core::{sys, updater};
+use jituan_core::core::{sys, CURRENT_VERSION};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -26,8 +27,6 @@ async fn main() -> Result<()> {
         let msg = format!("Panic: {:?}\nLocation: {:?}", info.payload(), info.location());
         sys::write_log("PANIC", &msg);
     }));
-
-    let _ = rustls::crypto::ring::default_provider().install_default();
 
     if let Err(e) = run().await {
         sys::write_log("FATAL", &format!("启动失败: {:?}", e));
@@ -60,10 +59,7 @@ async fn run() -> Result<()> {
     }
 
     let (event_tx, _) = broadcast::channel::<Event>(256);
-    let exe_dir = std::env::current_exe()?
-        .parent()
-        .context("无法获取程序目录")?
-        .to_path_buf();
+    let exe_dir = std::env::current_exe()?.parent().context("无法获取程序目录")?.to_path_buf();
     let manager = Arc::new(TaskManager::new(event_tx.clone(), exe_dir));
 
     let active_connections = Arc::new(AtomicUsize::new(0));
@@ -129,7 +125,7 @@ async fn handle_connection(
 
     let ack = Event::HelloAck {
         protocol_version: PROTOCOL_VERSION,
-        core_version: updater::CURRENT_VERSION.to_string(),
+        core_version: CURRENT_VERSION.to_string(),
     };
     let line = serde_json::to_string(&ack)?;
     wh.write_all(line.as_bytes()).await?;
@@ -179,15 +175,8 @@ async fn dispatch(
 ) -> Result<()> {
     match cmd {
         Command::Hello { .. } => {}
-        Command::StartDownload {
-            task_id, url, dir, filename, use_mirror, expected_hash,
-        } => {
-            if let Err(e) = manager.start_http(task_id.clone(), url, dir, filename, use_mirror, expected_hash).await {
-                let _ = event_tx.send(Event::Failed { task_id, error: e.to_string() });
-            }
-        }
-        Command::StartPlugin { task_id, engine, url, dir, expected_hash } => {
-            if let Err(e) = manager.start_plugin(task_id.clone(), &engine, url, dir, expected_hash).await {
+        Command::StartPlugin { task_id, engine, url, dir, expected_hash, filename, use_mirror } => {
+            if let Err(e) = manager.start_plugin(task_id.clone(), &engine, url, dir, expected_hash, filename, use_mirror).await {
                 let _ = event_tx.send(Event::Failed { task_id, error: e.to_string() });
             }
         }
@@ -200,14 +189,11 @@ async fn dispatch(
             };
             let _ = event_tx.send(Event::ActionDone { ok, message });
         }
-        Command::CheckUpdate { allow_alpha } => {
-            let available = updater::check_update(allow_alpha).await.unwrap_or(None);
-            let _ = event_tx.send(Event::UpdateCheckResult { available });
+        Command::CheckUpdate { .. } => {
+            // 主程序不再负责检查更新，直接忽略
         }
-        Command::InstallUpdate { url } => {
-            let _ = event_tx.send(Event::Restarting);
-            tokio::time::sleep(Duration::from_millis(500)).await;
-            let _ = updater::download_and_install(&url).await;
+        Command::InstallUpdate { .. } => {
+            // 主程序不再负责安装更新，直接忽略
         }
         Command::Shutdown => {}
     }

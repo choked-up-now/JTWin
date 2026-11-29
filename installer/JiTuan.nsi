@@ -1,4 +1,7 @@
-﻿Unicode true
+﻿; Copyright (C) 2026 choked-up-now
+; SPDX-License-Identifier: AGPL-3.0-only
+
+Unicode true
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 !include "nsProcess.nsh"
@@ -6,7 +9,7 @@
 !include "Sections.nsh"
 
 !define APP_NAME "汲湍 (JiTuan)"
-!define APP_VERSION "0.20.0"
+!define APP_VERSION "0.20.1"
 !define PUBLISHER "choked-up-now"
 !define APP_URL "https://atomgit.com/choked-up-now/JTWin"
 !define APP_EXE "jituan.exe"
@@ -45,6 +48,9 @@ LangString DESC_SecGUI ${LANG_ENGLISH} "Lightweight GUI plugin communicating wit
 LangString DESC_SecCLI ${LANG_SIMPCHINESE} "命令行版本，会自动加入系统 PATH。"
 LangString DESC_SecCLI ${LANG_ENGLISH} "Command-line version. Automatically added to system PATH."
 
+LangString DESC_SecHTTP ${LANG_SIMPCHINESE} "独立进程的 HTTP 引擎，用于高速分片下载与断点续传。"
+LangString DESC_SecHTTP ${LANG_ENGLISH} "Standalone HTTP engine for high-speed segmented downloading."
+
 LangString DESC_SecP2P ${LANG_SIMPCHINESE} "独立进程的 P2P 引擎，用于下载磁力链和种子。"
 LangString DESC_SecP2P ${LANG_ENGLISH} "Standalone P2P engine for downloading magnet links and torrents."
 
@@ -70,6 +76,7 @@ LangString MSG_RunApp ${LANG_ENGLISH} "Launch JiTuan"
       DetailPrint "Silent mode: Force closing running JiTuan..."
       ${nsProcess::KillProcess} "${APP_EXE}" $R0
       ${nsProcess::KillProcess} "jituan-gui.exe" $R0
+      ${nsProcess::KillProcess} "jituan-http.exe" $R0
       ${nsProcess::KillProcess} "jituan-p2p.exe" $R0
       ${nsProcess::KillProcess} "jituan-ftp.exe" $R0
       ${nsProcess::KillProcess} "jituan-hash.exe" $R0
@@ -80,6 +87,7 @@ LangString MSG_RunApp ${LANG_ENGLISH} "Launch JiTuan"
       doStopProcess:
       ${nsProcess::KillProcess} "${APP_EXE}" $R0
       ${nsProcess::KillProcess} "jituan-gui.exe" $R0
+      ${nsProcess::KillProcess} "jituan-http.exe" $R0
       ${nsProcess::KillProcess} "jituan-p2p.exe" $R0
       ${nsProcess::KillProcess} "jituan-ftp.exe" $R0
       ${nsProcess::KillProcess} "jituan-hash.exe" $R0
@@ -120,6 +128,11 @@ Section "CLI Tool / 命令行版本" SecCLI
   ${EnvVarUpdate} $0 "PATH" "A" "HKLM" "$INSTDIR"
 SectionEnd
 
+Section "HTTP Engine / HTTP 下载引擎" SecHTTP
+  SetOutPath "$INSTDIR"
+  File "JiTuan_Release\jituan-http.exe"
+SectionEnd
+
 Section "P2P Engine / P2P 下载引擎" SecP2P
   SetOutPath "$INSTDIR"
   File "JiTuan_Release\jituan-p2p.exe"
@@ -147,6 +160,7 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} $(DESC_SecCore)
   !insertmacro MUI_DESCRIPTION_TEXT ${SecGUI} $(DESC_SecGUI)
   !insertmacro MUI_DESCRIPTION_TEXT ${SecCLI} $(DESC_SecCLI)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecHTTP} $(DESC_SecHTTP)
   !insertmacro MUI_DESCRIPTION_TEXT ${SecP2P} $(DESC_SecP2P)
   !insertmacro MUI_DESCRIPTION_TEXT ${SecFTP} $(DESC_SecFTP)
   !insertmacro MUI_DESCRIPTION_TEXT ${SecHash} $(DESC_SecHash)
@@ -156,6 +170,7 @@ SectionEnd
 Section "Uninstall"
   ${nsProcess::KillProcess} "${APP_EXE}" $R0
   ${nsProcess::KillProcess} "jituan-gui.exe" $R0
+  ${nsProcess::KillProcess} "jituan-http.exe" $R0
   ${nsProcess::KillProcess} "jituan-p2p.exe" $R0
   ${nsProcess::KillProcess} "jituan-ftp.exe" $R0
   ${nsProcess::KillProcess} "jituan-hash.exe" $R0
@@ -165,6 +180,7 @@ Section "Uninstall"
   Delete "$INSTDIR\jituan.exe"
   Delete "$INSTDIR\jituan-gui.exe"
   Delete "$INSTDIR\jituan-cli.exe"
+  Delete "$INSTDIR\jituan-http.exe"
   Delete "$INSTDIR\jituan-p2p.exe"
   Delete "$INSTDIR\jituan-ftp.exe"
   Delete "$INSTDIR\jituan-hash.exe"

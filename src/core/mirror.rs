@@ -1,10 +1,10 @@
 // Copyright (C) 2026 choked-up-now
 // SPDX-License-Identifier: AGPL-3.0-only
+
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
-use std::time::Duration;
 use crate::core::sys;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -44,6 +44,7 @@ pub fn save_mirrors(content: &str) -> Result<(), std::io::Error> {
     fs::write(path, content)
 }
 
+#[cfg(feature = "http")]
 fn match_wildcard(url: &str, pattern: &str) -> Option<String> {
     if let Some(star_idx) = pattern.find('*') {
         let prefix = &pattern[..star_idx];
@@ -66,6 +67,7 @@ fn match_wildcard(url: &str, pattern: &str) -> Option<String> {
     }
 }
 
+#[cfg(feature = "http")]
 pub async fn get_fastest_mirror(url: &str) -> String {
     let rules = get_mirrors();
     let mut candidates = vec![url.to_string()];
@@ -87,7 +89,7 @@ pub async fn get_fastest_mirror(url: &str) -> String {
     }
 
     let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(3))
+        .timeout(std::time::Duration::from_secs(3))
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
         .build()
         .unwrap_or_default();

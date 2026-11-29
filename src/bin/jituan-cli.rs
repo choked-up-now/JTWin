@@ -1,5 +1,6 @@
 // Copyright (C) 2026 choked-up-now
 // SPDX-License-Identifier: AGPL-3.0-only
+
 use clap::Parser;
 use jituan_core::core::{
     ipc::{client::IpcClient, protocol::Command},
@@ -36,26 +37,24 @@ fn main() -> anyhow::Result<()> {
     let mut client = IpcClient::connect()?;
 
     let task_id = format!("cli-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_millis());
-    let engine = task::determine_engine(&raw_url);
+    let engine = task::determine_engine(&raw_url).unwrap_or("http");
     let file_name = task::extract_filename_from_url(&raw_url).unwrap_or_else(|| "download.bin".to_string());
 
-    let cmd = if let Some(eng) = engine {
-        Command::StartPlugin {
-            task_id: task_id.clone(),
-            engine: eng.to_string(),
-            url: raw_url.clone(),
-            dir: save_dir.to_string_lossy().to_string(),
-            expected_hash: None,
-        }
-    } else {
-        Command::StartDownload {
-            task_id: task_id.clone(),
-            url: raw_url.clone(),
-            dir: save_dir.to_string_lossy().to_string(),
-            filename: file_name.clone(),
-            use_mirror: !args.no_mirror,
-            expected_hash: None,
-        }
+    let mut use_mirror = None;
+    let mut filename = None;
+    if engine == "http" {
+        use_mirror = Some(!args.no_mirror);
+        filename = Some(file_name.clone());
+    }
+
+    let cmd = Command::StartPlugin {
+        task_id: task_id.clone(),
+        engine: engine.to_string(),
+        url: raw_url.clone(),
+        dir: save_dir.to_string_lossy().to_string(),
+        expected_hash: None,
+        filename,
+        use_mirror,
     };
 
     client.send(&cmd)?;

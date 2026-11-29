@@ -1,18 +1,21 @@
-# 汲湍 v0.20.0 更新说明
+# 汲湍 v0.20.1 更新说明
 
-从 v0.20.0 开始，汲湍进入全新的“架构精加工”系列更新。本系列不再增加新功能，而是专注于消除底层技术债、合并重复逻辑、以及进一步打磨代码的极客纯度。
+本次更新是“架构精加工”系列的重头戏：彻底完成了 HTTP 下载引擎的插件化独立。
 
-## 架构精加工 (Step 1)
-- **抽离 IPC 客户端**：将原本分散在 GUI 和 CLI 代码中极度冗余的“寻找端口、拉起主程序、握手通信”逻辑，全部重构至核心库的 `IpcClient` 中。
-- **彻底消除重复**：GUI 与 CLI 的连接代码被极度精简，不仅维护成本降低，IPC 协议握手流程也获得了统一的错误处理。
+## 架构巨变：主程序史诗级瘦身
+- **剥离所有重型网络依赖**：主程序 (`jituan.exe`) 彻底移除了 `reqwest` 和 `rustls`，变成纯粹的调度微内核。
+- **HTTP 引擎插件化**：全新的 `jituan-http.exe` 接管了原本主程序里所有的镜像测速、分片下载与断点续传（`.jtdl`）逻辑。
+- **主程序体积暴跌**：剥离网络栈后，`jituan.exe` 的体积从原本的 **2.70 MB 直接暴跌至 0.61 MB**。
+- **更新逻辑下放**：检查更新和下载安装包的工作被交给了 `jituan-gui.exe` 自行处理，主程序不再参与任何外部网络请求。
 
 ## 体积状态
-- `jituan.exe` (主程序)：2.70 MB
-- `jituan-gui.exe` (GUI)：3.17 MB
-- `jituan-cli.exe` (CLI)：0.64 MB
-- `jituan-p2p.exe` (P2P)：4.59 MB
-- `jituan-ftp.exe` (FTP)：1.81 MB
-- `jituan-hash.exe` (Hash)：0.54 MB
+- `jituan.exe` (主程序)：**0.61 MB**
+- `jituan-gui.exe` (GUI)：**5.09 MB**
+- `jituan-http.exe` (HTTP 引擎)：**2.69 MB**
+- `jituan-cli.exe` (CLI)：**0.64 MB**
+- `jituan-p2p.exe` (P2P)：**4.58 MB**
+- `jituan-ftp.exe` (FTP)：**1.81 MB**
+- `jituan-hash.exe` (Hash)：**0.54 MB**
 
-## 下一步计划 (Step 2)
-- 开始将 `engine.rs` 与 `storage.rs` 的下载引擎核心抽离，为打造独立的 `jituan-http.exe` 插件做准备。
+## 下一步计划
+- 继续缩减插件体积，合并重复的依赖库。

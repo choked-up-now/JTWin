@@ -1,5 +1,6 @@
 // Copyright (C) 2026 choked-up-now
 // SPDX-License-Identifier: AGPL-3.0-only
+
 use crate::core::models::{Chunk, Task, TaskStatus};
 use anyhow::{bail, Result};
 use futures_util::StreamExt;
@@ -10,25 +11,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::sync::{mpsc, Mutex};
-
-/// 拦截常见的网盘分享链接，避免下载到 HTML 页面
-pub fn validate_download_url(url: &str) -> Result<()> {
-    if let Ok(parsed) = reqwest::Url::parse(url) {
-        if let Some(host) = parsed.host_str() {
-            let cloud_drives = [
-                ("pan.baidu.com", "百度网盘"), ("aliyundrive.com", "阿里云盘"),
-                ("cloud.189.cn", "天翼云盘"), ("115.com", "115网盘"),
-                ("weiyun.com", "腾讯微云"), ("quark.cn", "夸克网盘"),
-            ];
-            for (domain, name) in cloud_drives {
-                if host.contains(domain) {
-                    bail!("检测到 {} 分享链接。汲湍仅支持 HTTP 直链下载，请使用对应的专用客户端获取真实直链。", name);
-                }
-            }
-        }
-    }
-    Ok(())
-}
 
 /// 核心下载任务（动态线程池 + AIMD 自适应）
 pub async fn download_task(
@@ -54,7 +36,6 @@ pub async fn download_task(
         return Ok(());
     }
 
-    // 任务分发通道（队列）
     let (tx, rx) = mpsc::channel::<Chunk>(chunk_queue.len() + 100);
     for chunk in chunk_queue {
         let _ = tx.send(chunk).await;
@@ -71,7 +52,6 @@ pub async fn download_task(
     let fcontrol_errors = Arc::new(AtomicUsize::new(0));
     let is_done = Arc::new(AtomicUsize::new(0));
 
-    // 动态调节控制器
     let controller = tokio::spawn(async move {
         let mut last_downloaded = 0;
         let mut cooldown = 0;
@@ -83,9 +63,8 @@ pub async fn download_task(
             let speed = current_downloaded - last_downloaded;
             last_downloaded = current_downloaded;
 
-            // 检查是否已下完
             if current_downloaded >= total_size || is_done.load(Ordering::Relaxed) > 0 {
-                let _ = tx_clone.send(Chunk::new(999999, 0, 0)).await; // 毒丸退出
+                let _ = tx_clone.send(Chunk::new(999999, 0, 0)).await;
                 break;
             }
 
@@ -97,14 +76,13 @@ pub async fn download_task(
                 continue;
             }
 
-            // AIMD（加性增加，乘性减少）
             if errors > 0 {
                 target = (target / 2).max(1);
-                println!("[动态调度] ⚠️ 触发限流/报错，减少线程至 {}", target);
-                cooldown = 3; // 冷却 6 秒
+                println!("[动态调度] 触发限流/报错，减少线程至 {}", target);
+                cooldown = 3;
             } else if speed < 1024 * 100 && target < max_workers {
                 target += 1;
-                println!("[动态调度] 🐢 速度较慢，缓慢增加线程至 {}", target);
+                println!("[动态调度] 速度较慢，缓慢增加线程至 {}", target);
             }
 
             target_workers.store(target, Ordering::Relaxed);

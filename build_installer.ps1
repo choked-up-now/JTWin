@@ -1,8 +1,10 @@
+# Copyright (C) 2026 choked-up-now
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # 强制设置控制台编码为 UTF-8
 [System.Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
 
-# 强行将 llvm-mingw 注入 PATH 最前，确保 Clang 和 LLVM 工具被优先使用
 $env:PATH = "D:\llvm-mingw\bin;" + $env:PATH
 
 $Mode = 0
@@ -58,14 +60,11 @@ try {
     $releaseDir = "installer\JiTuan_Release"
     $outputDir = "installer\Output"
     $exePath = "$outputDir\JiTuan_v${version}_Setup.exe"
-    
-    # 修复 WSL 路径转义问题，使用正斜杠
     $linuxTarPath = "$outputDir\JiTuan-${tag}-Linux-x86_64.tar.gz"
     $linuxTarPathWsl = "/mnt/e/JiTuan/JiTuanWin/installer/Output/JiTuan-${tag}-Linux-x86_64.tar.gz"
     
     $targetDir = "D:\Rust\target\x86_64-pc-windows-gnullvm\release"
 
-    # 顺手清理一下上次跑错位置生成的垃圾文件
     $junkTar = "installerOutputJiTuan-v0.19.2-Linux-x86_64.tar.gz"
     if (Test-Path $junkTar) { Remove-Item $junkTar -Force }
 
@@ -104,6 +103,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "编译 Windows CLI 失败" }
         Copy-Item "$targetDir\jituan-cli.exe" -Destination "$releaseDir\" -Force
 
+        Write-Host "-> 编译 Windows HTTP 引擎插件..." -ForegroundColor Cyan
+        cargo build --release --target x86_64-pc-windows-gnullvm --features http --bin jituan-http
+        if ($LASTEXITCODE -ne 0) { throw "编译 Windows HTTP 插件失败" }
+        Copy-Item "$targetDir\jituan-http.exe" -Destination "$releaseDir\" -Force
+
         Write-Host "-> 编译 Windows P2P 引擎插件..." -ForegroundColor Cyan
         cargo build --release --target x86_64-pc-windows-gnullvm --features p2p --bin jituan-p2p
         if ($LASTEXITCODE -ne 0) { throw "编译 Windows P2P 插件失败" }
@@ -120,7 +124,6 @@ try {
         Copy-Item "$targetDir\jituan-hash.exe" -Destination "$releaseDir\" -Force
 
         Write-Host "`n-> 编译 Linux 全功能版本 (通过 WSL)..." -ForegroundColor Magenta
-        # 此处直接使用 WSL 编译
         wsl bash -c "source ~/.cargo/env && cd /mnt/e/JiTuan/JiTuanWin && cargo build --release --features full"
         if ($LASTEXITCODE -ne 0) { throw "编译 Linux 版本失败" }
 
@@ -130,7 +133,7 @@ try {
             ForEach-Object { Write-Host ("  {0,-22} {1,8:N2} MB" -f $_.Name, ($_.Length / 1MB)) }
     } else {
         Write-Host "`n[1/5] 跳过编译 / Skipping build" -ForegroundColor Yellow
-        $required = @("jituan.exe", "jituan-gui.exe", "jituan-cli.exe", "jituan-p2p.exe", "jituan-ftp.exe", "jituan-hash.exe")
+        $required = @("jituan.exe", "jituan-gui.exe", "jituan-cli.exe", "jituan-http.exe", "jituan-p2p.exe", "jituan-ftp.exe", "jituan-hash.exe")
         foreach ($exe in $required) {
             if (-not (Test-Path "$releaseDir\$exe")) { throw "缺少产物: $releaseDir\$exe" }
         }
@@ -147,16 +150,14 @@ try {
     if ($doPackage) {
         Write-Host "`n[3/5] 正在生成安装包与压缩包..." -ForegroundColor Yellow
         
-        # Windows NSIS 安装包
         $makensisPath = "D:\NSIS\makensis.exe"
         if (-not (Test-Path $makensisPath)) { throw "找不到 NSIS: $makensisPath" }
         & $makensisPath "installer\JiTuan.nsi"
         if ($LASTEXITCODE -ne 0) { throw "NSIS 编译失败" }
         Write-Host "[成功/Success] Windows 安装包已生成: $exePath" -ForegroundColor Green
 
-        # Linux tar.gz 压缩包（使用正斜杠路径）
         Write-Host "-> 正在打包 Linux 产物..." -ForegroundColor Cyan
-        wsl bash -c "source ~/.cargo/env && cd /mnt/e/JiTuan/JiTuanWin/target/release && tar -czvf $linuxTarPathWsl jituan jituan-cli jituan-p2p jituan-ftp jituan-hash jituan-gui ../../LICENSE ../../NOTICE"
+        wsl bash -c "source ~/.cargo/env && cd /mnt/e/JiTuan/JiTuanWin/target/release && tar -czvf $linuxTarPathWsl jituan jituan-cli jituan-http jituan-p2p jituan-ftp jituan-hash jituan-gui ../../LICENSE ../../NOTICE"
         if ($LASTEXITCODE -ne 0) { throw "Linux 打包失败" }
         Write-Host "[成功/Success] Linux 压缩包已生成: $linuxTarPath" -ForegroundColor Green
 
@@ -247,7 +248,6 @@ try {
             }
         }
 
-        # ==================== 多附件上传 ====================
         $filesToUpload = @()
         if (Test-Path $exePath) { $filesToUpload += $exePath }
         if (Test-Path $linuxTarPath) { $filesToUpload += $linuxTarPath }

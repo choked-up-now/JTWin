@@ -1,6 +1,6 @@
 [package]
 name = "jituan"
-version = "0.20.0"
+version = "0.20.1"
 edition = "2024"
 license = "AGPL-3.0-only"
 
@@ -16,6 +16,11 @@ path = "src/bin/jituan.rs"
 name = "jituan-gui"
 path = "src/bin/jituan-gui.rs"
 required-features = ["gui"]
+
+[[bin]]
+name = "jituan-http"
+path = "src/bin/jituan-http.rs"
+required-features = ["http"]
 
 [[bin]]
 name = "jituan-p2p"
@@ -40,14 +45,14 @@ required-features = ["cli"]
 [dependencies]
 anyhow = "1.0.104"
 tokio = { version = "1.53.3", features = ["rt-multi-thread", "net", "io-util", "fs", "time", "macros", "sync", "process"] }
-reqwest = { version = "0.13.5", default-features = false, features = ["stream", "rustls"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 futures-util = { version = "0.3.34", features = ["io"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 semver = "1.0.26"
 
 # 可选依赖
+reqwest = { version = "0.13.5", default-features = false, features = ["stream", "rustls"], optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"], optional = true }
 clap = { version = "4.5", features = ["derive"], optional = true }
 eframe = { version = "0.28", optional = true }
 librqbit = { version = "9.1", optional = true }
@@ -57,12 +62,14 @@ url = { version = "2.5", optional = true }
 
 [features]
 default = []
-gui = ["dep:eframe", "dep:rfd"]
+# GUI 需要包含 reqwest 以便自己检查更新
+gui = ["dep:eframe", "dep:rfd", "dep:reqwest", "dep:rustls"]
 cli = ["dep:clap"]
+http = ["dep:reqwest", "dep:rustls", "dep:clap"]
 p2p = ["dep:librqbit", "dep:clap"]
 ftp = ["dep:suppaftp", "dep:url", "dep:clap"]
 hash = ["dep:clap"]
-full = ["cli", "gui", "p2p", "ftp", "hash"]
+full = ["cli", "gui", "http", "p2p", "ftp", "hash"]
 
 [profile.release]
 lto = "fat"

@@ -1,5 +1,6 @@
 // Copyright (C) 2026 choked-up-now
 // SPDX-License-Identifier: AGPL-3.0-only
+
 pub mod manager;
 
 use crate::core::action::ActionManager;
@@ -12,8 +13,32 @@ pub fn determine_engine(url: &str) -> Option<&'static str> {
     } else if url.starts_with("ftp://") || url.starts_with("ftps://") {
         Some("ftp")
     } else {
-        None
+        Some("http")
     }
+}
+
+/// 拦截常见的网盘分享链接，避免下载到 HTML 页面
+/// (手写字符串解析，彻底抛弃 url 库)
+pub fn validate_download_url(url: &str) -> Result<()> {
+    if let Some(pos) = url.find("://") {
+        let rest = &url[pos + 3..];
+        // 提取第一个 / 之前的字符串作为 domain
+        let domain = rest.split('/').next().unwrap_or("");
+        // 兼容可能存在的端口号
+        let host = domain.split(':').next().unwrap_or("");
+
+        let cloud_drives = [
+            ("pan.baidu.com", "百度网盘"), ("aliyundrive.com", "阿里云盘"),
+            ("cloud.189.cn", "天翼云盘"), ("115.com", "115网盘"),
+            ("weiyun.com", "腾讯微云"), ("quark.cn", "夸克网盘"),
+        ];
+        for (cloud_domain, name) in cloud_drives {
+            if host.contains(cloud_domain) {
+                bail!("检测到 {} 分享链接。汲湍仅支持 HTTP 直链下载，请使用对应的专用客户端获取真实直链。", name);
+            }
+        }
+    }
+    Ok(())
 }
 
 pub fn handle_post_download(file_path: &Path, auto_action: bool) -> Result<Option<String>> {
@@ -32,7 +57,6 @@ pub fn handle_post_download(file_path: &Path, auto_action: bool) -> Result<Optio
     }
 }
 
-/// 手写的原生 Percent-Decoding（仅处理简单的 %XX 编码）
 fn percent_decode(input: &str) -> String {
     let mut result = Vec::new();
     let bytes = input.as_bytes();
@@ -64,7 +88,6 @@ pub fn extract_filename_from_url(url: &str) -> Option<String> {
     if url.starts_with("magnet:?") {
         if let Some(dn_part) = url.split('&').find(|s| s.starts_with("dn=")) {
             let name = &dn_part[3..];
-            // 使用手写的原生解码代替 percent_encoding 库
             return Some(percent_decode(name));
         }
         return None;

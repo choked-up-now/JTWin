@@ -1,21 +1,10 @@
 // Copyright (C) 2026 choked-up-now
 // SPDX-License-Identifier: AGPL-3.0-only
-use std::sync::Once;
 
-static INIT: Once = Once::new();
-
-pub fn init_crypto() {
-    INIT.call_once(|| {
-        rustls::crypto::ring::default_provider()
-            .install_default()
-            .expect("Failed to install ring crypto provider");
-    });
-}
 use anyhow::Result;
 use semver::Version;
 use serde::Deserialize;
 use std::io::Write;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Deserialize, Debug)]
 struct AtomGitRelease {
@@ -29,10 +18,11 @@ struct AtomGitAsset {
     browser_download_url: String,
 }
 
-pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 const UPDATE_API_URL: &str = "https://api.atomgit.com/api/v5/repos/choked-up-now/JTWin/releases";
 
 pub async fn check_update(allow_alpha: bool) -> Result<Option<(String, String)>> {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
         .build()?;
@@ -49,7 +39,7 @@ pub async fn check_update(allow_alpha: bool) -> Result<Option<(String, String)>>
     let text = resp.text().await?;
     let releases: Vec<AtomGitRelease> = serde_json::from_str(&text)?;
     
-    let current_ver = Version::parse(CURRENT_VERSION)?;
+    let current_ver = Version::parse(crate::core::CURRENT_VERSION)?;
     let mut best_ver = current_ver.clone();
     let mut best_download = None;
 
@@ -80,9 +70,8 @@ pub async fn download_and_install(url: &str) -> Result<()> {
     let res = client.get(url).send().await?;
     let bytes = res.bytes().await?;
     
-    // 原生生成唯一的临时文件路径
-    let timestamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis();
     
