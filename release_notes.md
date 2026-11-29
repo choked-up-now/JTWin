@@ -1,21 +1,20 @@
-# 汲湍 v0.20.1 更新说明
+# 汲湍 v0.20.2 更新说明
 
-本次更新是“架构精加工”系列的重头戏：彻底完成了 HTTP 下载引擎的插件化独立。
+本次更新是“架构精加工”系列的第二步：全面拥抱 Win32 原生 API。
 
-## 架构巨变：主程序史诗级瘦身
-- **剥离所有重型网络依赖**：主程序 (`jituan.exe`) 彻底移除了 `reqwest` 和 `rustls`，变成纯粹的调度微内核。
-- **HTTP 引擎插件化**：全新的 `jituan-http.exe` 接管了原本主程序里所有的镜像测速、分片下载与断点续传（`.jtdl`）逻辑。
-- **主程序体积暴跌**：剥离网络栈后，`jituan.exe` 的体积从原本的 **2.70 MB 直接暴跌至 0.61 MB**。
-- **更新逻辑下放**：检查更新和下载安装包的工作被交给了 `jituan-gui.exe` 自行处理，主程序不再参与任何外部网络请求。
+## 系统底层深度原生化
+- **彻底告别 CMD 弹窗**：打开文件夹和文件不再依赖 `cmd /C start`，改用纯正的 Windows 原生 `ShellExecuteW` API，彻底杜绝潜在的黑框闪现，速度毫秒级响应。
+- **精准获取系统目录**：配置目录和默认下载目录不再依靠粗暴的读取环境变量，而是通过 `SHGetKnownFolderPath` 直接向系统请求真实的 Known Folders。即使你修改了系统“下载”文件夹的路径，汲湍也能精准识别。
+- **保持极致轻量**：微软官方 `windows` 库仅在 Windows 平台编译，Linux/macOS 构建依然纯正无污染。得益于极限的 LTO 优化，主程序体积依然稳如泰山。
 
 ## 体积状态
 - `jituan.exe` (主程序)：**0.61 MB**
-- `jituan-gui.exe` (GUI)：**5.09 MB**
-- `jituan-http.exe` (HTTP 引擎)：**2.69 MB**
-- `jituan-cli.exe` (CLI)：**0.64 MB**
-- `jituan-p2p.exe` (P2P)：**4.58 MB**
-- `jituan-ftp.exe` (FTP)：**1.81 MB**
-- `jituan-hash.exe` (Hash)：**0.54 MB**
+- `jituan-gui.exe` (GUI)：约 5.09 MB
+- `jituan-http.exe` (HTTP 引擎)：2.69 MB
+- `jituan-cli.exe` (CLI)：0.64 MB
+- `jituan-p2p.exe` (P2P)：4.58 MB
+- `jituan-ftp.exe` (FTP)：1.81 MB
+- `jituan-hash.exe` (Hash)：0.54 MB
 
 ## 下一步计划
-- 继续缩减插件体积，合并重复的依赖库。
+- 继续探索底层 API（如防止系统休眠、磁盘空间预检），打磨下载器的极致体验。

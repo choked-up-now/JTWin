@@ -9,7 +9,7 @@ Unicode true
 !include "Sections.nsh"
 
 !define APP_NAME "汲湍 (JiTuan)"
-!define APP_VERSION "0.20.1"
+!define APP_VERSION "0.20.2"
 !define PUBLISHER "choked-up-now"
 !define APP_URL "https://atomgit.com/choked-up-now/JTWin"
 !define APP_EXE "jituan.exe"
