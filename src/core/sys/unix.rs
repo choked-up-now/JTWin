@@ -2,9 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Child, Stdio};
 use std::io::Write;
 use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::Mutex;
+
+// 全局静态变量，用于保存防休眠的子进程句柄
+static SLEEP_CHILD: Mutex<Option<Child>> = Mutex::new(None);
 
 pub fn get_config_dir() -> PathBuf {
     let mut path = std::env::var("XDG_CONFIG_HOME")
@@ -36,13 +40,47 @@ pub fn open_in_system(path: &str) -> std::io::Result<()> {
     Ok(())
 }
 
-pub fn prevent_sleep(_enable: bool) {
-    // Linux 下的防休眠暂留空
+pub fn prevent_sleep(enable: bool) {
+    let mut guard = SLEEP_CHILD.lock().unwrap();
+    if enable {
+        if guard.is_none() {
+            // 在 Linux 上使用 systemd-inhibit 阻止休眠，在 macOS 上使用 caffeinate
+            #[cfg(target_os = "macos")]
+            let child = Command::new("caffeinate")
+                .arg("-i")
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn().ok();
+
+            #[cfg(target_os = "linux")]
+            let child = Command::new("systemd-inhibit")
+                .args(["--what=idle:sleep", "--who=JiTuan", "--why=Downloading", "sleep", "infinity"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn().ok();
+
+            *guard = child;
+        }
+    } else {
+        if let Some(mut child) = guard.take() {
+            let _ = child.kill();
+        }
+    }
 }
 
-pub fn get_free_space(_path: &std::path::Path) -> Option<u64> {
-    // Linux 下的空间预检暂留空
-    None
+pub fn get_free_space(path: &std::path::Path) -> Option<u64> {
+    // 使用 POSIX 标准的 statvfs 系统调用获取磁盘剩余空间
+    use std::ffi::CString;
+    let c_path = CString::new(path.to_string_lossy().as_bytes()).ok()?;
+    unsafe {
+        let mut stat: libc::statvfs = std::mem::zeroed();
+        if libc::statvfs(c_path.as_ptr(), &mut stat) == 0 {
+            // f_bavail（可用块数） * f_frsize（块大小）
+            Some(stat.f_bavail as u64 * stat.f_frsize as u64)
+        } else {
+            None
+        }
+    }
 }
 
 pub fn compute_hash(path: &str, algo: &str) -> Result<String, String> {

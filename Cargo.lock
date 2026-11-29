@@ -2787,12 +2787,13 @@ dependencies = [
 
 [[package]]
 name = "jituan"
-version = "0.20.3"
+version = "0.20.4"
 dependencies = [
  "anyhow",
  "clap",
  "eframe",
  "futures-util",
+ "libc",
  "librqbit",
  "reqwest",
  "rfd",
