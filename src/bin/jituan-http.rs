@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use clap::Parser;
-use jituan_core::core::{engine, mirror, models::Task, storage, task};
+use jituan_core::core::{engine, mirror, models::Task, storage, sys, task};
 use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
@@ -30,6 +30,9 @@ async fn main() -> anyhow::Result<()> {
     let tid = args.task_id.clone();
     let tid_cb = tid.clone();
 
+    // 开启防休眠
+    sys::prevent_sleep(true);
+
     let result = run_http(&args, move |progress, status| {
         let json = serde_json::json!({
             "event": "progress",
@@ -40,6 +43,9 @@ async fn main() -> anyhow::Result<()> {
         println!("{}", json);
         let _ = std::io::stdout().flush();
     }).await;
+
+    // 解除防休眠
+    sys::prevent_sleep(false);
 
     match result {
         Ok(path) => {
@@ -174,6 +180,19 @@ async fn create_new_task(
 
     if total_size == 0 {
         anyhow::bail!("服务器未返回有效文件大小 (HTTP {})", res.status());
+    }
+
+    // 【核心新增】磁盘空间预检
+    if let Some(dir_path) = file_path.parent() {
+        if let Some(free_space) = sys::get_free_space(dir_path) {
+            if free_space < total_size {
+                anyhow::bail!(
+                    "磁盘空间不足，无法下载。\n需要: {:.2} MB\n剩余: {:.2} MB",
+                    total_size as f64 / 1024.0 / 1024.0,
+                    free_space as f64 / 1024.0 / 1024.0
+                );
+            }
+        }
     }
 
     {

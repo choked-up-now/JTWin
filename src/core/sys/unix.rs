@@ -1,5 +1,6 @@
 // Copyright (C) 2026 choked-up-now
 // SPDX-License-Identifier: AGPL-3.0-only
+
 use std::path::PathBuf;
 use std::process::Command;
 use std::io::Write;
@@ -33,6 +34,15 @@ pub fn open_in_system(path: &str) -> std::io::Result<()> {
     #[cfg(target_os = "linux")]
     { Command::new("xdg-open").arg(path).spawn()?; }
     Ok(())
+}
+
+pub fn prevent_sleep(_enable: bool) {
+    // Linux 下的防休眠暂留空
+}
+
+pub fn get_free_space(_path: &std::path::Path) -> Option<u64> {
+    // Linux 下的空间预检暂留空
+    None
 }
 
 pub fn compute_hash(path: &str, algo: &str) -> Result<String, String> {

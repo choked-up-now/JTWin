@@ -13,13 +13,13 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::Foundation::HWND;
+use windows::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_SYSTEM_REQUIRED};
+use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 
 fn get_known_folder(folder_id: &windows::core::GUID, sub_dir: Option<&str>) -> PathBuf {
     unsafe {
-        // 正确的 KNOWN_FOLDER_FLAG 包装
         let res = SHGetKnownFolderPath(folder_id, KNOWN_FOLDER_FLAG(0), None);
         if let Ok(path_ptr) = res {
-            // 提取字符串并释放 COM 内存
             let path_str = path_ptr.to_string().unwrap_or_default();
             CoTaskMemFree(Some(path_ptr.0 as _));
             
@@ -49,7 +49,7 @@ pub fn open_in_system(path: &str) -> std::io::Result<()> {
         let operation = HSTRING::from("open");
         let file = HSTRING::from(path);
         let ret = ShellExecuteW(
-            HWND(std::ptr::null_mut()), // 正确的空窗口句柄
+            HWND(std::ptr::null_mut()),
             &operation,
             &file,
             PCWSTR::null(),
@@ -57,7 +57,6 @@ pub fn open_in_system(path: &str) -> std::io::Result<()> {
             SW_SHOWNORMAL,
         );
         
-        // ShellExecuteW 返回值大于 32 表示成功
         if ret.0 as isize > 32 {
             Ok(())
         } else {
@@ -65,6 +64,33 @@ pub fn open_in_system(path: &str) -> std::io::Result<()> {
                 std::io::ErrorKind::Other,
                 format!("ShellExecuteW 失败，错误码: {}", ret.0 as isize),
             ))
+        }
+    }
+}
+
+/// 防止系统休眠
+pub fn prevent_sleep(enable: bool) {
+    unsafe {
+        if enable {
+            SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);
+        } else {
+            SetThreadExecutionState(ES_CONTINUOUS);
+        }
+    }
+}
+
+/// 获取指定路径所在磁盘的剩余空间（字节）
+pub fn get_free_space(path: &std::path::Path) -> Option<u64> {
+    let path_str = path.to_string_lossy();
+    let hstring = HSTRING::from(path_str.as_ref());
+    let pcwstr = PCWSTR::from_raw(hstring.as_ptr());
+    let mut free_bytes = 0u64;
+
+    unsafe {
+        if GetDiskFreeSpaceExW(pcwstr, Some(&mut free_bytes), None, None).is_ok() {
+            Some(free_bytes)
+        } else {
+            None
         }
     }
 }
