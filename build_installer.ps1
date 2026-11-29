@@ -5,6 +5,7 @@
 [System.Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
 
+# 强行将 llvm-mingw 注入 PATH 最前，确保 Clang 和 LLVM 工具被优先使用
 $env:PATH = "D:\llvm-mingw\bin;" + $env:PATH
 
 $Mode = 0
@@ -143,6 +144,10 @@ try {
         Write-Host "`n[2/5] 正在准备打包文件 / Preparing files..." -ForegroundColor Yellow
         if (Test-Path "LICENSE") { Copy-Item "LICENSE" -Destination $releaseDir -Force }
         if (Test-Path "NOTICE")  { Copy-Item "NOTICE"  -Destination $releaseDir -Force }
+        
+        # 把 Mac 的配置文件也带上
+        if (Test-Path "installer\Info.plist") { Copy-Item "installer\Info.plist" -Destination "$releaseDir\" -Force }
+        if (Test-Path "build_mac.sh") { Copy-Item "build_mac.sh" -Destination "$releaseDir\" -Force }
     } else {
         Write-Host "`n[2/5] 跳过准备打包文件" -ForegroundColor Yellow
     }
