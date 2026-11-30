@@ -17,7 +17,7 @@ if ($Mode -eq 0) {
     Write-Host "`n=========================================" -ForegroundColor Cyan
     Write-Host " JiTuan Release Modes / 汲湍 发布模式选择" -ForegroundColor Cyan
     Write-Host "=========================================" -ForegroundColor Cyan
-    Write-Host "  [1] 完整发版 / Full Release"
+    Write-Host "  [1] 完整发版 / Full Release (AtomGit Win+Linux)"
     Write-Host "  [2] 编译 + 打包 / Build + Package"
     Write-Host "  [3] 只编译 / Build Only"
     Write-Host "  [4] 重新打包 + 发版 / Repackage + Release"
@@ -65,9 +65,6 @@ try {
     $linuxTarPathWsl = "/mnt/e/JiTuan/JiTuanWin/installer/Output/JiTuan-${tag}-Linux-x86_64.tar.gz"
     
     $targetDir = "D:\Rust\target\x86_64-pc-windows-gnullvm\release"
-
-    $junkTar = "installerOutputJiTuan-v0.19.2-Linux-x86_64.tar.gz"
-    if (Test-Path $junkTar) { Remove-Item $junkTar -Force }
 
     if ($doBuild -and (Test-Path $releaseDir)) {
         Write-Host "[信息/Info] 清理历史产物 / Cleaning old artifacts..." -ForegroundColor Yellow
@@ -144,8 +141,6 @@ try {
         Write-Host "`n[2/5] 正在准备打包文件 / Preparing files..." -ForegroundColor Yellow
         if (Test-Path "LICENSE") { Copy-Item "LICENSE" -Destination $releaseDir -Force }
         if (Test-Path "NOTICE")  { Copy-Item "NOTICE"  -Destination $releaseDir -Force }
-        
-        # 把 Mac 的配置文件也带上
         if (Test-Path "installer\Info.plist") { Copy-Item "installer\Info.plist" -Destination "$releaseDir\" -Force }
         if (Test-Path "build_mac.sh") { Copy-Item "build_mac.sh" -Destination "$releaseDir\" -Force }
     } else {
@@ -175,7 +170,8 @@ try {
 
         $secretPath = "..\secret.txt"
         if (-not (Test-Path $secretPath)) { throw "未找到 $secretPath" }
-        $token = (Get-Content $secretPath -Raw).Trim()
+        # 只读取第一行作为 AtomGit Token
+        $token = (Get-Content $secretPath -Raw).Split("`n")[0].Trim()
         if ([string]::IsNullOrEmpty($token)) { throw "读取 Token 失败" }
 
         Write-Host "`n[4/5] 正在推送到 AtomGit..." -ForegroundColor Yellow
@@ -197,7 +193,7 @@ try {
     }
 
     if ($doRelease) {
-        Write-Host "`n[5/5] 正在创建 AtomGit Release..." -ForegroundColor Yellow
+        Write-Host "`n[5/5] 正在创建 AtomGit Release 并上传 Win+Linux 产物..." -ForegroundColor Yellow
 
         $headers = @{ "PRIVATE-TOKEN" = $token }
         $apiBase = "https://api.atomgit.com/api/v5"
@@ -300,6 +296,7 @@ try {
 
         Write-Host "=========================================" -ForegroundColor Cyan
         Write-Host "🎉 发版流程圆满结束！" -ForegroundColor Cyan
+        Write-Host "（macOS 版本稍后由 GitHub Actions 自动补全并推送到该 Release）" -ForegroundColor Magenta
         Write-Host "=========================================" -ForegroundColor Cyan
     } else {
         Write-Host "`n[5/5] 跳过 Release 上传" -ForegroundColor Yellow

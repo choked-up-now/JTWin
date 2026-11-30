@@ -1,0 +1,111 @@
+name: Backfill macOS Build from AtomGit
+
+on:
+  schedule:
+    # 每天凌晨 3 点 (UTC) 自动巡逻一次
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+    # 允许在 GitHub Actions 页面手动触发
+
+permissions:
+  contents: read
+
+jobs:
+  backfill:
+    runs-on: macos-latest
+
+    steps:
+      - name: Clone Code from AtomGit
+        env:
+          ATOMGIT_TOKEN: ${{ secrets.ATOMGIT_TOKEN }}
+        run: |
+          # 直接从 AtomGit 克隆所有历史和 Tag，彻底绕开本地网络限制
+          git clone https://oauth2:${ATOMGIT_TOKEN}@atomgit.com/choked-up-now/JTWin.git repo
+          cd repo
+
+      - name: Setup Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust Cache
+        uses: swatinem/rust-cache@v2
+
+      - name: Backfill Logic
+        env:
+          ATOMGIT_TOKEN: ${{ secrets.ATOMGIT_TOKEN }}
+        run: |
+          cd repo
+          API_BASE="https://api.atomgit.com/api/v5/repos/choked-up-now/JTWin/releases"
+          
+          echo "正在拉取 AtomGit 的 Release 列表..."
+          RELEASES_JSON=$(curl -s -H "PRIVATE-TOKEN: ${ATOMGIT_TOKEN}" "${API_BASE}")
+          
+          # 提取最近 5 个 Tag
+          TAGS=$(echo "$RELEASES_JSON" | jq -r '.[:5] | .[].tag_name')
+          
+          for TAG in $TAGS; do
+            echo "--------------------------------------------------"
+            echo "检查版本: $TAG"
+            
+            # 检查是否已经包含 .dmg
+            ASSETS=$(echo "$RELEASES_JSON" | jq -r ".[] | select(.tag_name==\"$TAG\") | .assets[].name")
+            
+            if echo "$ASSETS" | grep -q "\.dmg"; then
+              echo "✅ $TAG 已经包含 macOS 版本，跳过。"
+              continue
+            fi
+            
+            echo "⚠️ $TAG 缺少 macOS 版本，准备开始编译..."
+            
+            # 切换代码到该 Tag
+            git checkout "$TAG"
+            
+            # 编译 (强制关闭 LTO 解决苹果 LLVM 冲突)
+            echo "-> 正在编译 $TAG..."
+            if ! cargo build --release --features full --config profile.release.lto=false; then
+              echo "❌ 编译 $TAG 失败！代码可能不兼容当前环境。"
+              echo "根据策略，停止回溯，结束任务。"
+              exit 1
+            fi
+            
+            # 组装 .app
+            APP_NAME="JiTuan.app"
+            APP_DIR="target/release/$APP_NAME"
+            mkdir -p "$APP_DIR/Contents/MacOS"
+            mkdir -p "$APP_DIR/Contents/Resources"
+            
+            cp target/release/jituan "$APP_DIR/Contents/MacOS/"
+            cp target/release/jituan-gui "$APP_DIR/Contents/MacOS/"
+            cp target/release/jituan-http "$APP_DIR/Contents/MacOS/"
+            cp target/release/jituan-p2p "$APP_DIR/Contents/MacOS/"
+            cp target/release/jituan-ftp "$APP_DIR/Contents/MacOS/"
+            cp target/release/jituan-hash "$APP_DIR/Contents/MacOS/"
+            cp target/release/jituan-cli "$APP_DIR/Contents/MacOS/"
+            cp installer/Info.plist "$APP_DIR/Contents/Info.plist"
+            chmod +x "$APP_DIR/Contents/MacOS/"*
+            
+            # 打包 DMG
+            brew install create-dmg
+            DMG_NAME="JiTuan-${TAG}-macOS.dmg"
+            create-dmg --volname "JiTuan Installer" --window-size 600 400 --icon-size 100 --icon "$APP_NAME" 150 190 --hide-extension "$APP_NAME" --app-drop-link 450 185 "$DMG_NAME" "$APP_DIR"
+            
+            # 上传到 AtomGit
+            echo "-> 正在上传 $DMG_NAME 到 AtomGit..."
+            UPLOAD_META=$(curl -s -H "PRIVATE-TOKEN: ${ATOMGIT_TOKEN}" "${API_BASE}/${TAG}/upload_url?file_name=${DMG_NAME}")
+            SIGNED_URL=$(echo "$UPLOAD_META" | jq -r '.url')
+            
+            if [ "$SIGNED_URL" == "null" ] || [ -z "$SIGNED_URL" ]; then
+              echo "❌ 获取 $DMG_NAME 上传地址失败！"
+              exit 1
+            fi
+            
+            UPLOAD_RESULT=$(curl -s -o /dev/null -w "%{http_code}" -X PUT -T "$DMG_NAME" "$SIGNED_URL")
+            if [ "$UPLOAD_RESULT" -eq 200 ] || [ "$UPLOAD_RESULT" -eq 201 ] || [ "$UPLOAD_RESULT" -eq 204 ]; then
+              echo "✅ $TAG 的 macOS 版本已成功补全并上传！"
+            else
+              echo "❌ 上传失败，状态码: $UPLOAD_RESULT"
+              exit 1
+            fi
+          done
+          
+          echo "=================================================="
+          echo "巡逻完成，所有最新版本均已覆盖！"
