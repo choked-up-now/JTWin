@@ -5,7 +5,6 @@ on:
     tags:
       - 'v*'
 
-# 【新增】显式赋予 GITHUB_TOKEN 写入 Release 的权限
 permissions:
   contents: write
 
@@ -16,18 +15,16 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            target: x86_64-pc-windows-msvc
             platform: windows
           - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
             platform: linux
           - os: macos-latest
-            target: x86_64-apple-darwin
             platform: macos
 
     runs-on: ${{ matrix.os }}
     env:
-      RUSTFLAGS: "-C lto=off"
+      # 强制关闭 LTO 和 bitcode，防止苹果 LLVM 冲突
+      RUSTFLAGS: "-C lto=off -C embed-bitcode=no"
       CARGO_NET_RETRY: 10
       CARGO_HTTP_MULTIPLEXING: false
 
@@ -43,36 +40,36 @@ jobs:
 
       - name: Setup Rust Toolchain
         uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
 
       - name: Rust Cache
         uses: swatinem/rust-cache@v2
 
       - name: Build Project
         run: |
-          cargo build --release --features full --target ${{ matrix.target }}
+          # 彻底去掉 --target，全平台直接原生编译，避免任何交叉编译引发的链接器问题
+          cargo build --release --features full
 
       - name: Package Windows
         if: matrix.platform == 'windows'
         run: |
           mkdir package
-          cp target/${{ matrix.target }}/release/jituan*.exe package/
+          cp target/release/jituan*.exe package/
           cp LICENSE package/
           cp NOTICE package/
-          cd package && 7z a ../JiTuan-${{ github.ref_name }}-Windows.zip *
+          # 使用 PowerShell 自带压缩，不依赖任何外部工具
+          Compress-Archive -Path package/* -DestinationPath JiTuan-${{ github.ref_name }}-Windows.zip
 
       - name: Package Linux
         if: matrix.platform == 'linux'
         run: |
           mkdir package
-          cp target/${{ matrix.target }}/release/jituan package/
-          cp target/${{ matrix.target }}/release/jituan-cli package/
-          cp target/${{ matrix.target }}/release/jituan-http package/
-          cp target/${{ matrix.target }}/release/jituan-p2p package/
-          cp target/${{ matrix.target }}/release/jituan-ftp package/
-          cp target/${{ matrix.target }}/release/jituan-hash package/
-          cp target/${{ matrix.target }}/release/jituan-gui package/
+          cp target/release/jituan package/
+          cp target/release/jituan-cli package/
+          cp target/release/jituan-http package/
+          cp target/release/jituan-p2p package/
+          cp target/release/jituan-ftp package/
+          cp target/release/jituan-hash package/
+          cp target/release/jituan-gui package/
           cp LICENSE package/
           cp NOTICE package/
           cd package && tar -czvf ../JiTuan-${{ github.ref_name }}-Linux.tar.gz *
@@ -81,17 +78,17 @@ jobs:
         if: matrix.platform == 'macos'
         run: |
           APP_NAME="JiTuan.app"
-          APP_DIR="target/${{ matrix.target }}/release/$APP_NAME"
+          APP_DIR="target/release/$APP_NAME"
           mkdir -p "$APP_DIR/Contents/MacOS"
           mkdir -p "$APP_DIR/Contents/Resources"
           
-          cp target/${{ matrix.target }}/release/jituan "$APP_DIR/Contents/MacOS/"
-          cp target/${{ matrix.target }}/release/jituan-gui "$APP_DIR/Contents/MacOS/"
-          cp target/${{ matrix.target }}/release/jituan-http "$APP_DIR/Contents/MacOS/"
-          cp target/${{ matrix.target }}/release/jituan-p2p "$APP_DIR/Contents/MacOS/"
-          cp target/${{ matrix.target }}/release/jituan-ftp "$APP_DIR/Contents/MacOS/"
-          cp target/${{ matrix.target }}/release/jituan-hash "$APP_DIR/Contents/MacOS/"
-          cp target/${{ matrix.target }}/release/jituan-cli "$APP_DIR/Contents/MacOS/"
+          cp target/release/jituan "$APP_DIR/Contents/MacOS/"
+          cp target/release/jituan-gui "$APP_DIR/Contents/MacOS/"
+          cp target/release/jituan-http "$APP_DIR/Contents/MacOS/"
+          cp target/release/jituan-p2p "$APP_DIR/Contents/MacOS/"
+          cp target/release/jituan-ftp "$APP_DIR/Contents/MacOS/"
+          cp target/release/jituan-hash "$APP_DIR/Contents/MacOS/"
+          cp target/release/jituan-cli "$APP_DIR/Contents/MacOS/"
           
           cp installer/Info.plist "$APP_DIR/Contents/Info.plist"
           chmod +x "$APP_DIR/Contents/MacOS/"*
