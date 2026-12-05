@@ -9,7 +9,7 @@ Unicode true
 !include "Sections.nsh"
 
 !define APP_NAME "汲湍 (JiTuan)"
-!define APP_VERSION "0.20.5"
+!define APP_VERSION "0.21.0"
 !define PUBLISHER "choked-up-now"
 !define APP_URL "https://atomgit.com/choked-up-now/JTWin"
 !define APP_EXE "jituan.exe"
@@ -48,8 +48,11 @@ LangString DESC_SecGUI ${LANG_ENGLISH} "Lightweight GUI plugin communicating wit
 LangString DESC_SecCLI ${LANG_SIMPCHINESE} "命令行版本，会自动加入系统 PATH。"
 LangString DESC_SecCLI ${LANG_ENGLISH} "Command-line version. Automatically added to system PATH."
 
-LangString DESC_SecHTTP ${LANG_SIMPCHINESE} "独立进程的 HTTP 引擎，用于高速分片下载与断点续传。"
-LangString DESC_SecHTTP ${LANG_ENGLISH} "Standalone HTTP engine for high-speed segmented downloading."
+LangString DESC_SecHTTP ${LANG_SIMPCHINESE} "标准 HTTP 引擎，使用 reqwest 构建，稳定可靠，兼容各种复杂网络环境。"
+LangString DESC_SecHTTP ${LANG_ENGLISH} "Standard HTTP engine based on reqwest. Stable and reliable."
+
+LangString DESC_SecHTTPLite ${LANG_SIMPCHINESE} "【实验性】极简 HTTP 引擎，手写网络栈，体积更小，但可能不兼容某些特殊服务器或复杂的重定向。"
+LangString DESC_SecHTTPLite ${LANG_ENGLISH} "Experimental HTTP engine. Hand-written network stack. May not work with complex servers."
 
 LangString DESC_SecP2P ${LANG_SIMPCHINESE} "独立进程的 P2P 引擎，用于下载磁力链和种子。"
 LangString DESC_SecP2P ${LANG_ENGLISH} "Standalone P2P engine for downloading magnet links and torrents."
@@ -77,6 +80,7 @@ LangString MSG_RunApp ${LANG_ENGLISH} "Launch JiTuan"
       ${nsProcess::KillProcess} "${APP_EXE}" $R0
       ${nsProcess::KillProcess} "jituan-gui.exe" $R0
       ${nsProcess::KillProcess} "jituan-http.exe" $R0
+      ${nsProcess::KillProcess} "jituan-http-lite.exe" $R0
       ${nsProcess::KillProcess} "jituan-p2p.exe" $R0
       ${nsProcess::KillProcess} "jituan-ftp.exe" $R0
       ${nsProcess::KillProcess} "jituan-hash.exe" $R0
@@ -88,6 +92,7 @@ LangString MSG_RunApp ${LANG_ENGLISH} "Launch JiTuan"
       ${nsProcess::KillProcess} "${APP_EXE}" $R0
       ${nsProcess::KillProcess} "jituan-gui.exe" $R0
       ${nsProcess::KillProcess} "jituan-http.exe" $R0
+      ${nsProcess::KillProcess} "jituan-http-lite.exe" $R0
       ${nsProcess::KillProcess} "jituan-p2p.exe" $R0
       ${nsProcess::KillProcess} "jituan-ftp.exe" $R0
       ${nsProcess::KillProcess} "jituan-hash.exe" $R0
@@ -128,9 +133,14 @@ Section "CLI Tool / 命令行版本" SecCLI
   ${EnvVarUpdate} $0 "PATH" "A" "HKLM" "$INSTDIR"
 SectionEnd
 
-Section "HTTP Engine / HTTP 下载引擎" SecHTTP
+Section "HTTP Engine (Standard) / HTTP 下载引擎 (标准)" SecHTTP
   SetOutPath "$INSTDIR"
   File "JiTuan_Release\jituan-http.exe"
+SectionEnd
+
+Section "HTTP Engine (Lite - Experimental) / HTTP 下载引擎 (极简 - 实验性)" SecHTTPLite
+  SetOutPath "$INSTDIR"
+  File "JiTuan_Release\jituan-http-lite.exe"
 SectionEnd
 
 Section "P2P Engine / P2P 下载引擎" SecP2P
@@ -161,6 +171,7 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${SecGUI} $(DESC_SecGUI)
   !insertmacro MUI_DESCRIPTION_TEXT ${SecCLI} $(DESC_SecCLI)
   !insertmacro MUI_DESCRIPTION_TEXT ${SecHTTP} $(DESC_SecHTTP)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecHTTPLite} $(DESC_SecHTTPLite)
   !insertmacro MUI_DESCRIPTION_TEXT ${SecP2P} $(DESC_SecP2P)
   !insertmacro MUI_DESCRIPTION_TEXT ${SecFTP} $(DESC_SecFTP)
   !insertmacro MUI_DESCRIPTION_TEXT ${SecHash} $(DESC_SecHash)
@@ -171,6 +182,7 @@ Section "Uninstall"
   ${nsProcess::KillProcess} "${APP_EXE}" $R0
   ${nsProcess::KillProcess} "jituan-gui.exe" $R0
   ${nsProcess::KillProcess} "jituan-http.exe" $R0
+  ${nsProcess::KillProcess} "jituan-http-lite.exe" $R0
   ${nsProcess::KillProcess} "jituan-p2p.exe" $R0
   ${nsProcess::KillProcess} "jituan-ftp.exe" $R0
   ${nsProcess::KillProcess} "jituan-hash.exe" $R0
@@ -181,6 +193,7 @@ Section "Uninstall"
   Delete "$INSTDIR\jituan-gui.exe"
   Delete "$INSTDIR\jituan-cli.exe"
   Delete "$INSTDIR\jituan-http.exe"
+  Delete "$INSTDIR\jituan-http-lite.exe"
   Delete "$INSTDIR\jituan-p2p.exe"
   Delete "$INSTDIR\jituan-ftp.exe"
   Delete "$INSTDIR\jituan-hash.exe"
@@ -196,3 +209,11 @@ Section "Uninstall"
   ${un.EnvVarUpdate} $0 "PATH" "R" "HKLM" "$INSTDIR"
   DeleteRegKey HKLM "Software\JiTuan"
 SectionEnd
+
+; 【核心修复】将 .onSelChange 移到了所有 Section 定义之后
+Function .onSelChange
+  ; 如果用户勾选了实验性极简引擎，弹出一次警告
+  ${If} ${SectionIsSelected} ${SecHTTPLite}
+    MessageBox MB_OK|MB_ICONEXCLAMATION "警告：极简 HTTP 引擎为实验性功能。它使用了手写的轻量级网络栈，可能无法下载某些采用复杂重定向、防盗链或特殊 TLS 配置的链接。如需最稳定的体验，请使用标准 HTTP 引擎。"
+  ${EndIf}
+FunctionEnd

@@ -17,7 +17,7 @@ if ($Mode -eq 0) {
     Write-Host "`n=========================================" -ForegroundColor Cyan
     Write-Host " JiTuan Release Modes / 汲湍 发布模式选择" -ForegroundColor Cyan
     Write-Host "=========================================" -ForegroundColor Cyan
-    Write-Host "  [1] 完整发版 / Full Release (AtomGit Win+Linux)"
+    Write-Host "  [1] 完整发版 / Full Release"
     Write-Host "  [2] 编译 + 打包 / Build + Package"
     Write-Host "  [3] 只编译 / Build Only"
     Write-Host "  [4] 重新打包 + 发版 / Repackage + Release"
@@ -101,10 +101,15 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "编译 Windows CLI 失败" }
         Copy-Item "$targetDir\jituan-cli.exe" -Destination "$releaseDir\" -Force
 
-        Write-Host "-> 编译 Windows HTTP 引擎插件..." -ForegroundColor Cyan
+        Write-Host "-> 编译 Windows HTTP 引擎插件 (标准版)..." -ForegroundColor Cyan
         cargo build --release --target x86_64-pc-windows-gnullvm --features http --bin jituan-http
         if ($LASTEXITCODE -ne 0) { throw "编译 Windows HTTP 插件失败" }
         Copy-Item "$targetDir\jituan-http.exe" -Destination "$releaseDir\" -Force
+
+        Write-Host "-> 编译 Windows HTTP Lite 引擎插件..." -ForegroundColor Cyan
+        cargo build --release --target x86_64-pc-windows-gnullvm --features http-lite --bin jituan-http-lite
+        if ($LASTEXITCODE -ne 0) { throw "编译 Windows HTTP Lite 插件失败" }
+        Copy-Item "$targetDir\jituan-http-lite.exe" -Destination "$releaseDir\" -Force
 
         Write-Host "-> 编译 Windows P2P 引擎插件..." -ForegroundColor Cyan
         cargo build --release --target x86_64-pc-windows-gnullvm --features p2p --bin jituan-p2p
@@ -131,7 +136,7 @@ try {
             ForEach-Object { Write-Host ("  {0,-22} {1,8:N2} MB" -f $_.Name, ($_.Length / 1MB)) }
     } else {
         Write-Host "`n[1/5] 跳过编译 / Skipping build" -ForegroundColor Yellow
-        $required = @("jituan.exe", "jituan-gui.exe", "jituan-cli.exe", "jituan-http.exe", "jituan-p2p.exe", "jituan-ftp.exe", "jituan-hash.exe")
+        $required = @("jituan.exe", "jituan-gui.exe", "jituan-cli.exe", "jituan-http.exe", "jituan-http-lite.exe", "jituan-p2p.exe", "jituan-ftp.exe", "jituan-hash.exe")
         foreach ($exe in $required) {
             if (-not (Test-Path "$releaseDir\$exe")) { throw "缺少产物: $releaseDir\$exe" }
         }
@@ -157,7 +162,7 @@ try {
         Write-Host "[成功/Success] Windows 安装包已生成: $exePath" -ForegroundColor Green
 
         Write-Host "-> 正在打包 Linux 产物..." -ForegroundColor Cyan
-        wsl bash -c "source ~/.cargo/env && cd /mnt/e/JiTuan/JiTuanWin/target/release && tar -czvf $linuxTarPathWsl jituan jituan-cli jituan-http jituan-p2p jituan-ftp jituan-hash jituan-gui ../../LICENSE ../../NOTICE"
+        wsl bash -c "source ~/.cargo/env && cd /mnt/e/JiTuan/JiTuanWin/target/release && tar -czvf $linuxTarPathWsl jituan jituan-cli jituan-http jituan-http-lite jituan-p2p jituan-ftp jituan-hash jituan-gui ../../LICENSE ../../NOTICE"
         if ($LASTEXITCODE -ne 0) { throw "Linux 打包失败" }
         Write-Host "[成功/Success] Linux 压缩包已生成: $linuxTarPath" -ForegroundColor Green
 
@@ -170,7 +175,6 @@ try {
 
         $secretPath = "..\secret.txt"
         if (-not (Test-Path $secretPath)) { throw "未找到 $secretPath" }
-        # 只读取第一行作为 AtomGit Token
         $token = (Get-Content $secretPath -Raw).Split("`n")[0].Trim()
         if ([string]::IsNullOrEmpty($token)) { throw "读取 Token 失败" }
 

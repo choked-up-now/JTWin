@@ -12,7 +12,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::sync::{mpsc, Mutex};
 
-/// 核心下载任务（动态线程池 + AIMD 自适应）
 pub async fn download_task(
     task: Arc<Mutex<Task>>,
     client: reqwest::Client,
@@ -24,9 +23,7 @@ pub async fn download_task(
         t.status = TaskStatus::Downloading;
         let mut queue = Vec::new();
         for c in &t.chunks {
-            if !c.is_finished {
-                queue.push(c.clone());
-            }
+            if !c.is_finished { queue.push(c.clone()); }
         }
         (t.url.clone(), t.file_path.clone(), t.total_size, queue)
     };
@@ -37,9 +34,7 @@ pub async fn download_task(
     }
 
     let (tx, rx) = mpsc::channel::<Chunk>(chunk_queue.len() + 100);
-    for chunk in chunk_queue {
-        let _ = tx.send(chunk).await;
-    }
+    for chunk in chunk_queue { let _ = tx.send(chunk).await; }
     let rx = Arc::new(Mutex::new(rx));
     
     let task_clone = Arc::clone(&task);
@@ -58,7 +53,6 @@ pub async fn download_task(
 
         loop {
             tokio::time::sleep(Duration::from_secs(2)).await;
-            
             let current_downloaded = { task_clone.lock().await.downloaded_bytes };
             let speed = current_downloaded - last_downloaded;
             last_downloaded = current_downloaded;
@@ -71,18 +65,12 @@ pub async fn download_task(
             let mut target = target_workers.load(Ordering::Relaxed);
             let errors = fcontrol_errors.swap(0, Ordering::Relaxed);
 
-            if cooldown > 0 {
-                cooldown -= 1;
-                continue;
-            }
-
+            if cooldown > 0 { cooldown -= 1; continue; }
             if errors > 0 {
                 target = (target / 2).max(1);
-                println!("[动态调度] 触发限流/报错，减少线程至 {}", target);
                 cooldown = 3;
             } else if speed < 1024 * 100 && target < max_workers {
                 target += 1;
-                println!("[动态调度] 速度较慢，缓慢增加线程至 {}", target);
             }
 
             target_workers.store(target, Ordering::Relaxed);
@@ -103,26 +91,20 @@ pub async fn download_task(
                             active_ref.fetch_sub(1, Ordering::Relaxed);
                             break;
                         }
-
                         let chunk_opt = { rx.lock().await.recv().await };
                         let chunk = match chunk_opt {
                             Some(c) if c.index == 999999 => break,
                             Some(c) => c,
                             None => break,
                         };
-
                         let mut success = false;
                         for _ in 0..3 {
                             if fetch_chunk(&client, &task, &chunk, &path).await.is_ok() {
-                                success = true;
-                                break;
+                                success = true; break;
                             }
                             tokio::time::sleep(Duration::from_millis(500)).await;
                         }
-
-                        if !success {
-                            err_ref.fetch_add(1, Ordering::Relaxed);
-                        }
+                        if !success { err_ref.fetch_add(1, Ordering::Relaxed); }
                     }
                 });
                 active += 1;
@@ -132,12 +114,7 @@ pub async fn download_task(
     });
 
     controller.await?;
-    
-    {
-        let mut t = task.lock().await;
-        t.status = TaskStatus::Completed;
-    }
-    
+    task.lock().await.status = TaskStatus::Completed;
     Ok(())
 }
 
@@ -149,7 +126,6 @@ async fn fetch_chunk(client: &reqwest::Client, task: &Arc<Mutex<Task>>, chunk: &
     if res.status() == reqwest::StatusCode::TOO_MANY_REQUESTS || res.status() == reqwest::StatusCode::FORBIDDEN {
         bail!("触发了服务器限流或防盗链");
     }
-
     if res.status() != reqwest::StatusCode::PARTIAL_CONTENT {
         bail!("服务器不支持 Range 请求");
     }
@@ -161,7 +137,6 @@ async fn fetch_chunk(client: &reqwest::Client, task: &Arc<Mutex<Task>>, chunk: &
     while let Some(item) = stream.next().await {
         let data = item?;
         file.write_all(&data)?;
-        
         let mut t = task.lock().await;
         t.downloaded_bytes += data.len() as u64;
         if t.chunks[chunk.index].end == chunk.end {

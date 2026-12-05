@@ -1,0 +1,159 @@
+// Copyright (C) 2026 choked-up-now
+// SPDX-License-Identifier: AGPL-3.0-only
+
+use clap::Parser;
+use jituan_core::core::{
+    engine_lite,
+    http_client,
+    ipc::plugin::{PluginArgs, PluginReporter},
+    models::Task,
+    storage, sys, task,
+};
+use std::path::Path;
+use std::sync::Arc;
+use tokio::sync::Mutex;
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let args = PluginArgs::parse();
+    let reporter = PluginReporter::new(args.task_id.clone());
+
+    sys::prevent_sleep(true);
+    let result = run_http(&args, &reporter).await;
+    sys::prevent_sleep(false);
+
+    match result {
+        Ok(path) => {
+            reporter.done(&path);
+            Ok(())
+        }
+        Err(e) => {
+            reporter.error(&e.to_string());
+            std::process::exit(1);
+        }
+    }
+}
+
+async fn run_http(args: &PluginArgs, reporter: &PluginReporter) -> anyhow::Result<String> {
+    task::validate_download_url(&args.url)?;
+    
+    // lite 版本为了极致轻量，不使用 mirror 测速，直接使用原 URL
+    let final_url = args.url.clone();
+
+    let filename = args.filename.clone().unwrap_or_else(|| "download.bin".to_string());
+    let file_path = Path::new(&args.dir).join(&filename);
+    let meta_path = file_path.with_extension("jtdl");
+
+    let task_arc: Arc<Mutex<Task>> = if meta_path.exists() {
+        match storage::load_task(&meta_path).await {
+            Ok(mut t) => {
+                t.url = final_url.clone();
+                t.file_path = file_path.clone();
+                Arc::new(Mutex::new(t))
+            }
+            Err(_) => {
+                let _ = tokio::fs::remove_file(&meta_path).await;
+                create_new_task(&final_url, &file_path, &args.task_id).await?
+            }
+        }
+    } else {
+        create_new_task(&final_url, &file_path, &args.task_id).await?
+    };
+
+    let task_for_loop = task_arc.clone();
+    let meta_for_loop = meta_path.clone();
+    let path_for_done = file_path.clone();
+
+    {
+        let t = task_for_loop.lock().await;
+        let _ = storage::save_task(&t).await;
+    }
+
+    let mut dl_handle = tokio::spawn({
+        let t = task_for_loop.clone();
+        async move { engine_lite::download_task(t, 4, 32).await }
+    });
+
+    let mut last_save = std::time::Instant::now();
+
+    loop {
+        tokio::select! {
+            res = &mut dl_handle => {
+                match res {
+                    Ok(Ok(())) => {
+                        let _ = tokio::fs::remove_file(&meta_for_loop).await;
+                        reporter.progress(1.0, "下载完成");
+                        break;
+                    }
+                    Ok(Err(e)) => {
+                        let t = task_for_loop.lock().await;
+                        let _ = storage::save_task(&t).await;
+                        return Err(e);
+                    }
+                    Err(join_err) => {
+                        return Err(anyhow::anyhow!("下载线程异常: {}", join_err));
+                    }
+                }
+            }
+            _ = tokio::time::sleep(std::time::Duration::from_millis(100)) => {
+                let (prog, status) = {
+                    let t = task_for_loop.lock().await;
+                    (
+                        (t.progress() as f32) / 100.0,
+                        format!("{:.2}/{:.2} MB", t.downloaded_bytes as f64 / 1024.0 / 1024.0, t.total_size as f64 / 1024.0 / 1024.0),
+                    )
+                };
+                reporter.progress(prog, &status);
+
+                if last_save.elapsed() >= std::time::Duration::from_secs(1) {
+                    let t = task_for_loop.lock().await;
+                    let _ = storage::save_task(&t).await;
+                    last_save = std::time::Instant::now();
+                }
+            }
+        }
+    }
+
+    Ok(path_for_done.to_string_lossy().to_string())
+}
+
+async fn create_new_task(url: &str, file_path: &Path, task_id: &str) -> anyhow::Result<Arc<Mutex<Task>>> {
+    let res = http_client::request("GET", url, Some("bytes=0-0")).await?;
+    
+    let total_size = if res.status == 206 {
+        res.headers.get("content-range")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.split('/').nth(1))
+            .and_then(|v| v.parse::<u64>().ok()).unwrap_or(0)
+    } else if res.status == 200 {
+        res.headers.get("content-length")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse::<u64>().ok()).unwrap_or(0)
+    } else {
+        0
+    };
+
+    if total_size == 0 {
+        anyhow::bail!("服务器未返回有效文件大小 (HTTP {})", res.status);
+    }
+
+    if let Some(dir_path) = file_path.parent() {
+        if let Some(free_space) = sys::get_free_space(dir_path) {
+            if free_space < total_size {
+                anyhow::bail!(
+                    "磁盘空间不足，无法下载。\n需要: {:.2} MB\n剩余: {:.2} MB",
+                    total_size as f64 / 1024.0 / 1024.0,
+                    free_space as f64 / 1024.0 / 1024.0
+                );
+            }
+        }
+    }
+
+    {
+        let f = std::fs::File::create(file_path)?;
+        f.set_len(total_size)?;
+    }
+
+    let t = Task::new(task_id.to_string(), url.to_string(), file_path.to_path_buf(), total_size);
+    Ok(Arc::new(Mutex::new(t)))
+}

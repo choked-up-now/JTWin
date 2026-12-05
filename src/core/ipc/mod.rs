@@ -4,6 +4,6 @@
 pub mod protocol;
 pub mod client;
 
-// 只有在编译这些插件或 CLI 时，才引入 clap 相关的通用入口
-#[cfg(any(feature = "http", feature = "p2p", feature = "ftp", feature = "cli", feature = "hash"))]
+// 只要包含这些插件特性，就引入 clap 相关的通用入口
+#[cfg(any(feature = "http", feature = "http-lite", feature = "p2p", feature = "ftp", feature = "cli", feature = "hash"))]
 pub mod plugin;

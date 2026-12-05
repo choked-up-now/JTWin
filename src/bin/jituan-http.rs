@@ -19,12 +19,8 @@ async fn main() -> anyhow::Result<()> {
     let args = PluginArgs::parse();
     let reporter = PluginReporter::new(args.task_id.clone());
     
-    // 开启防休眠
     sys::prevent_sleep(true);
-
     let result = run_http(&args, &reporter).await;
-
-    // 解除防休眠
     sys::prevent_sleep(false);
 
     match result {
@@ -34,7 +30,6 @@ async fn main() -> anyhow::Result<()> {
         }
         Err(e) => {
             reporter.error(&e.to_string());
-            eprintln!("HTTP 下载失败: {}", e);
             std::process::exit(1);
         }
     }
@@ -42,19 +37,18 @@ async fn main() -> anyhow::Result<()> {
 
 async fn run_http(args: &PluginArgs, reporter: &PluginReporter) -> anyhow::Result<String> {
     task::validate_download_url(&args.url)?;
-
     let final_url = if args.use_mirror {
         mirror::get_fastest_mirror(&args.url).await
     } else {
         args.url.clone()
     };
 
-    let filename = args.filename.clone().unwrap_or_else(|| "download.bin".to_string());
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(15))
         .user_agent("Mozilla/5.0")
         .build()?;
 
+    let filename = args.filename.clone().unwrap_or_else(|| "download.bin".to_string());
     let file_path = Path::new(&args.dir).join(&filename);
     let meta_path = file_path.with_extension("jtdl");
 
@@ -97,6 +91,7 @@ async fn run_http(args: &PluginArgs, reporter: &PluginReporter) -> anyhow::Resul
                 match res {
                     Ok(Ok(())) => {
                         let _ = tokio::fs::remove_file(&meta_for_loop).await;
+                        reporter.progress(1.0, "下载完成");
                         break;
                     }
                     Ok(Err(e)) => {

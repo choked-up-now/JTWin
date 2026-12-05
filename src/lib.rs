@@ -11,12 +11,16 @@ pub mod core {
     pub mod settings;
     pub mod ipc;
     pub mod sys;
-    
-    // mirror 不再全部被禁用，因为它包含读写配置的方法
     pub mod mirror;
+
+    #[cfg(feature = "http-lite")]
+    pub mod http_client;
 
     #[cfg(feature = "http")]
     pub mod engine;
+
+    #[cfg(feature = "http-lite")]
+    pub mod engine_lite;
 
     #[cfg(feature = "gui")]
     pub mod updater;

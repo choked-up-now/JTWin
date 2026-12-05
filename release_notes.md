@@ -1,21 +1,21 @@
-# 汲湍 v0.20.6 更新说明
+# 汲湍 v0.21.0 更新说明
 
-本次更新是“架构精加工”系列的终章：正式完成了 macOS 原生打包布局，宣告全平台系统级支持的完整闭环。
+本次更新是汲湍网络底层的“双引擎”架构升级：我们为 HTTP 下载引入了极其硬核的轻量级替代方案。
 
-## macOS 原生应用支持
-- **标准 App Bundle 支持**：新增了 `Info.plist` 模板和 `build_mac.sh` 构建脚本。在 macOS 环境下，开发者只需运行该脚本，即可生成标准的 `JiTuan.app` 应用包。
-- **完美隐藏终端**：通过底层配置，macOS 上的 GUI 插件将作为独立的原生窗口运行，核心与插件完全在后台静默调度，不再有黑色终端窗口的干扰。
-- **生成 DMG 安装镜像**：构建脚本内置了对 `create-dmg` 的调用。如果 Mac 开发环境装有该工具，可以直接一键打出漂亮的 `.dmg` 安装包。
-- **GitHub Actions 全自动流水线**：引入了云端编译配置。只需在 GitHub 上推送版本 Tag，GitHub Actions 就会自动在 Mac 虚拟机中完成编译、组装 `.app`、生成 `.dmg`，并直接发布到 Release 页面。
+## 双引擎架构
+- **标准 HTTP 引擎 (默认)**：继续使用基于 `reqwest` 的完整网络栈，稳定可靠，完美兼容各种复杂的 CDN、防盗链、重定向以及特殊的 TLS 配置。
+- **极简 HTTP 引擎 (实验性)**：全新引入 `jituan-http-lite`。我们抛弃了庞大的第三方网络库，完全使用 `tokio` 和 `rustls` 手搓了底层的 HTTP/1.1 网络栈。体积从 2.69 MB 缩减至 **1.99 MB**，为追求极致轻量的极客提供了新的选择。
+- **安全隔离与警告**：在安装向导中，极简引擎被标记为“实验性”。勾选时会有弹窗警告，说明其可能无法应对所有复杂的网络环境，推荐普通用户使用标准引擎。
 
-## 最终体积状态
-至此，汲湍在三大平台均保持极致轻量：
-- `jituan.exe` (Windows 主程序)：**0.61 MB**
-- `jituan` (Linux/macOS 主程序)：约 **0.61 MB**
-- `jituan-gui` (GUI 插件)：约 5.09 MB
-- `jituan-http` (HTTP 引擎)：2.69 MB
-- `jituan-cli` (CLI)：0.64 MB
-- （P2P、FTP、Hash 插件均维持原有极小体积）
+## 体积状态
+- `jituan.exe` (主程序)：**0.61 MB**
+- `jituan-http.exe` (标准 HTTP 引擎)：**2.69 MB**
+- `jituan-http-lite.exe` (极简 HTTP 引擎)：**1.99 MB**
+- `jituan-gui.exe` (GUI)：5.09 MB
+- `jituan-cli.exe` (CLI)：0.64 MB
+- `jituan-p2p.exe` (P2P)：4.58 MB
+- `jituan-ftp.exe` (FTP)：1.82 MB
+- `jituan-hash.exe` (Hash)：0.54 MB
 
 ## 下一步计划
-- 正式开启 v0.21.0 功能跃迁，引入多任务队列调度与全局限速引擎。
+- 完善多任务队列调度。
