@@ -36,8 +36,13 @@ jobs:
           echo "正在拉取 AtomGit 的 Release 列表..."
           RELEASES_JSON=$(curl -s -H "PRIVATE-TOKEN: ${ATOMGIT_TOKEN}" "${API_BASE}")
           
-          # 【核心修复 1】按版本号降序排列，确保先处理最新版本
-          TAGS=$(echo "$RELEASES_JSON" | jq -r '.[].tag_name' | sort -Vr | head -n 5)
+          # 强制只处理 v0.20.x 和 v0.21.x 的版本，按版本号降序排列
+          TAGS=$(echo "$RELEASES_JSON" | jq -r '.[].tag_name' | grep -E "^v0\.(20|21)\." | sort -Vr | head -n 5)
+          
+          if [ -z "$TAGS" ]; then
+            echo "没有找到 v0.20.x 或 v0.21.x 的版本，退出。"
+            exit 0
+          fi
           
           for TAG in $TAGS; do
             echo "--------------------------------------------------"
@@ -57,50 +62,43 @@ jobs:
               continue
             fi
             
-            # 使用 --config 强制覆盖 Cargo.toml 里的 LTO 配置，防止苹果 LLVM 冲突
             echo "-> 正在编译 $TAG..."
             if ! cargo build --release --features full --config profile.release.lto=false; then
-              echo "❌ 编译 $TAG 失败！代码可能不兼容当前环境。"
-              echo "根据策略，停止回溯，结束任务。"
-              break
+              echo "❌ 编译 $TAG 失败！可能是老版本代码结构不兼容。跳过该版本。"
+              # 把 break 改成 continue，防止卡死在老版本
+              continue
             fi
             
-            # 组装 .app
             APP_NAME="JiTuan.app"
             APP_DIR="target/release/$APP_NAME"
             rm -rf "$APP_DIR"
             mkdir -p "$APP_DIR/Contents/MacOS"
             mkdir -p "$APP_DIR/Contents/Resources"
             
-            # 【核心修复 2】智能容错拷贝，有什么插件就拷什么
             for BIN in jituan jituan-gui jituan-http jituan-http-lite jituan-p2p jituan-ftp jituan-hash jituan-cli; do
               if [ -f "target/release/$BIN" ]; then
                 cp "target/release/$BIN" "$APP_DIR/Contents/MacOS/"
               fi
             done
             
-            # 拷贝 Info.plist (老版本可能没有这个文件，容错处理)
             if [ -f "installer/Info.plist" ]; then
               cp installer/Info.plist "$APP_DIR/Contents/Info.plist"
             else
-              # 如果没有，生成一个基础的
               echo '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>CFBundleExecutable</key><string>jituan-gui</string><key>CFBundleIdentifier</key><string>com.choked-up-now.jituan</string><key>CFBundleName</key><string>JiTuan</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>' > "$APP_DIR/Contents/Info.plist"
             fi
             chmod +x "$APP_DIR/Contents/MacOS/"*
             
-            # 打包 DMG
             brew install create-dmg
             DMG_NAME="JiTuan-${TAG}-macOS.dmg"
             create-dmg --volname "JiTuan Installer" --window-size 600 400 --icon-size 100 --icon "$APP_NAME" 150 190 --hide-extension "$APP_NAME" --app-drop-link 450 185 "$DMG_NAME" "$APP_DIR"
             
-            # 上传到 AtomGit
             echo "-> 正在上传 $DMG_NAME 到 AtomGit..."
             UPLOAD_META=$(curl -s -H "PRIVATE-TOKEN: ${ATOMGIT_TOKEN}" "${API_BASE}/${TAG}/upload_url?file_name=${DMG_NAME}")
             SIGNED_URL=$(echo "$UPLOAD_META" | jq -r '.url')
             
             if [ "$SIGNED_URL" == "null" ] || [ -z "$SIGNED_URL" ]; then
-              echo "❌ 获取 $DMG_NAME 上传地址失败！"
-              break
+              echo "❌ 获取 $DMG_NAME 上传地址失败！跳过。"
+              continue
             fi
             
             UPLOAD_RESULT=$(curl -s -o /dev/null -w "%{http_code}" -X PUT -T "$DMG_NAME" "$SIGNED_URL")
@@ -108,7 +106,6 @@ jobs:
               echo "✅ $TAG 的 macOS 版本已成功补全并上传！"
             else
               echo "❌ 上传失败，状态码: $UPLOAD_RESULT"
-              break
             fi
           done
           
