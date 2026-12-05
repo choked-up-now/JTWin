@@ -36,12 +36,15 @@ jobs:
           echo "正在拉取 AtomGit 的 Release 列表..."
           RELEASES_JSON=$(curl -s -H "PRIVATE-TOKEN: ${ATOMGIT_TOKEN}" "${API_BASE}")
           
-          # 强制只处理 v0.20.x 和 v0.21.x 的版本，按版本号降序排列
-          TAGS=$(echo "$RELEASES_JSON" | jq -r '.[].tag_name' | grep -E "^v0\.(20|21)\." | sort -Vr | head -n 5)
+          # 【修改】不去过滤了，直接拿最新的 5 个 Tag（按版本号降序）
+          TAGS=$(echo "$RELEASES_JSON" | jq -r '.[].tag_name' | sort -Vr | head -n 5)
+          
+          echo "获取到的最新 5 个版本如下:"
+          echo "$TAGS"
           
           if [ -z "$TAGS" ]; then
-            echo "没有找到 v0.20.x 或 v0.21.x 的版本，退出。"
-            exit 0
+            echo "❌ 未能从 AtomGit 获取任何 Tag，请检查 ATOMGIT_TOKEN 是否正确或 API 是否可用。"
+            exit 1
           fi
           
           for TAG in $TAGS; do
@@ -65,7 +68,6 @@ jobs:
             echo "-> 正在编译 $TAG..."
             if ! cargo build --release --features full --config profile.release.lto=false; then
               echo "❌ 编译 $TAG 失败！可能是老版本代码结构不兼容。跳过该版本。"
-              # 把 break 改成 continue，防止卡死在老版本
               continue
             fi
             
