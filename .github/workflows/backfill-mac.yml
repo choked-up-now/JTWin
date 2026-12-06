@@ -2,8 +2,10 @@ name: Backfill macOS Build from AtomGit
 
 on:
   schedule:
+    # 每天凌晨 3 点自动巡逻一次
     - cron: '0 3 * * *'
   workflow_dispatch:
+    # 允许在 GitHub Actions 页面手动触发
 
 permissions:
   contents: read
@@ -19,6 +21,7 @@ jobs:
         run: |
           git clone https://oauth2:${ATOMGIT_TOKEN}@atomgit.com/choked-up-now/JTWin.git repo
           cd repo
+          git fetch --tags
 
       - name: Setup Rust Toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -33,17 +36,18 @@ jobs:
           cd repo
           API_BASE="https://api.atomgit.com/api/v5/repos/choked-up-now/JTWin/releases"
           
-          echo "正在拉取 AtomGit 的 Release 列表..."
-          RELEASES_JSON=$(curl -s -H "PRIVATE-TOKEN: ${ATOMGIT_TOKEN}" "${API_BASE}")
+          echo "正在拉取 AtomGit 的 Release 列表 (强制降序)..."
+          # 【核心修复】加上了 ?direction=desc 强制 API 返回最新版本
+          RELEASES_JSON=$(curl -s -H "PRIVATE-TOKEN: ${ATOMGIT_TOKEN}" "${API_BASE}?direction=desc")
           
-          # 【修改】不去过滤了，直接拿最新的 5 个 Tag（按版本号降序）
+          # 提取最新 5 个 Tag（二次使用 sort 确保稳妥）
           TAGS=$(echo "$RELEASES_JSON" | jq -r '.[].tag_name' | sort -Vr | head -n 5)
           
           echo "获取到的最新 5 个版本如下:"
           echo "$TAGS"
           
           if [ -z "$TAGS" ]; then
-            echo "❌ 未能从 AtomGit 获取任何 Tag，请检查 ATOMGIT_TOKEN 是否正确或 API 是否可用。"
+            echo "❌ 未能从 AtomGit 获取任何 Tag，退出。"
             exit 1
           fi
           
@@ -66,8 +70,9 @@ jobs:
             fi
             
             echo "-> 正在编译 $TAG..."
+            # 使用 --config 强制关闭 LTO，防止苹果 LLVM 冲突
             if ! cargo build --release --features full --config profile.release.lto=false; then
-              echo "❌ 编译 $TAG 失败！可能是老版本代码结构不兼容。跳过该版本。"
+              echo "❌ 编译 $TAG 失败！可能是老版本代码不兼容。跳过该版本。"
               continue
             fi
             
@@ -77,12 +82,14 @@ jobs:
             mkdir -p "$APP_DIR/Contents/MacOS"
             mkdir -p "$APP_DIR/Contents/Resources"
             
+            # 容错拷贝，有什么拷什么
             for BIN in jituan jituan-gui jituan-http jituan-http-lite jituan-p2p jituan-ftp jituan-hash jituan-cli; do
               if [ -f "target/release/$BIN" ]; then
                 cp "target/release/$BIN" "$APP_DIR/Contents/MacOS/"
               fi
             done
             
+            # Info.plist 容错处理
             if [ -f "installer/Info.plist" ]; then
               cp installer/Info.plist "$APP_DIR/Contents/Info.plist"
             else
