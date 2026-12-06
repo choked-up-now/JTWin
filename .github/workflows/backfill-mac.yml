@@ -2,10 +2,8 @@ name: Backfill macOS Build from AtomGit
 
 on:
   schedule:
-    # 每天凌晨 3 点自动巡逻一次
     - cron: '0 3 * * *'
   workflow_dispatch:
-    # 允许在 GitHub Actions 页面手动触发
 
 permissions:
   contents: read
@@ -37,10 +35,8 @@ jobs:
           API_BASE="https://api.atomgit.com/api/v5/repos/choked-up-now/JTWin/releases"
           
           echo "正在拉取 AtomGit 的 Release 列表 (强制降序)..."
-          # 【核心修复】加上了 ?direction=desc 强制 API 返回最新版本
           RELEASES_JSON=$(curl -s -H "PRIVATE-TOKEN: ${ATOMGIT_TOKEN}" "${API_BASE}?direction=desc")
           
-          # 提取最新 5 个 Tag（二次使用 sort 确保稳妥）
           TAGS=$(echo "$RELEASES_JSON" | jq -r '.[].tag_name' | sort -Vr | head -n 5)
           
           echo "获取到的最新 5 个版本如下:"
@@ -70,9 +66,8 @@ jobs:
             fi
             
             echo "-> 正在编译 $TAG..."
-            # 使用 --config 强制关闭 LTO，防止苹果 LLVM 冲突
             if ! cargo build --release --features full --config profile.release.lto=false; then
-              echo "❌ 编译 $TAG 失败！可能是老版本代码不兼容。跳过该版本。"
+              echo "❌ 编译 $TAG 失败！跳过该版本。"
               continue
             fi
             
@@ -82,14 +77,12 @@ jobs:
             mkdir -p "$APP_DIR/Contents/MacOS"
             mkdir -p "$APP_DIR/Contents/Resources"
             
-            # 容错拷贝，有什么拷什么
             for BIN in jituan jituan-gui jituan-http jituan-http-lite jituan-p2p jituan-ftp jituan-hash jituan-cli; do
               if [ -f "target/release/$BIN" ]; then
                 cp "target/release/$BIN" "$APP_DIR/Contents/MacOS/"
               fi
             done
             
-            # Info.plist 容错处理
             if [ -f "installer/Info.plist" ]; then
               cp installer/Info.plist "$APP_DIR/Contents/Info.plist"
             else
@@ -101,7 +94,7 @@ jobs:
             DMG_NAME="JiTuan-${TAG}-macOS.dmg"
             create-dmg --volname "JiTuan Installer" --window-size 600 400 --icon-size 100 --icon "$APP_NAME" 150 190 --hide-extension "$APP_NAME" --app-drop-link 450 185 "$DMG_NAME" "$APP_DIR"
             
-            echo "-> 正在上传 $DMG_NAME 到 AtomGit..."
+            echo "-> 正在获取上传签名..."
             UPLOAD_META=$(curl -s -H "PRIVATE-TOKEN: ${ATOMGIT_TOKEN}" "${API_BASE}/${TAG}/upload_url?file_name=${DMG_NAME}")
             SIGNED_URL=$(echo "$UPLOAD_META" | jq -r '.url')
             
@@ -110,7 +103,15 @@ jobs:
               continue
             fi
             
-            UPLOAD_RESULT=$(curl -s -o /dev/null -w "%{http_code}" -X PUT -T "$DMG_NAME" "$SIGNED_URL")
+            echo "-> 正在上传 $DMG_NAME 到 AtomGit..."
+            # 【核心修复】从 JSON 中提取 Headers 并拼装成 curl 参数
+            HEADER_ARGS=()
+            while IFS= read -r line; do
+              HEADER_ARGS+=("-H" "$line")
+            done < <(echo "$UPLOAD_META" | jq -r '.headers | to_entries | .[] | "\(.key): \(.value)"')
+            
+            UPLOAD_RESULT=$(curl -s -o /dev/null -w "%{http_code}" -X PUT -T "$DMG_NAME" "${HEADER_ARGS[@]}" "$SIGNED_URL")
+            
             if [ "$UPLOAD_RESULT" -eq 200 ] || [ "$UPLOAD_RESULT" -eq 201 ] || [ "$UPLOAD_RESULT" -eq 204 ]; then
               echo "✅ $TAG 的 macOS 版本已成功补全并上传！"
             else
