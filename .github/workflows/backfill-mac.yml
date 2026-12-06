@@ -35,7 +35,7 @@ jobs:
           API_BASE="https://api.atomgit.com/api/v5/repos/choked-up-now/JTWin/releases"
           
           echo "正在拉取 AtomGit 的 Release 列表 (强制降序)..."
-          RELEASES_JSON=$(curl -s -H "PRIVATE-TOKEN: ${ATOMGIT_TOKEN}" "${API_BASE}?direction=desc")
+          RELEASES_JSON=$(curl -s -H "PRIVATE-TOKEN: ${ATOMGIT_TOKEN}" "${API_BASE}?direction=desc" | tr -d '\r')
           
           TAGS=$(echo "$RELEASES_JSON" | jq -r '.[].tag_name' | sort -Vr | head -n 5)
           
@@ -51,7 +51,6 @@ jobs:
             echo "--------------------------------------------------"
             echo "检查版本: $TAG"
             
-            # 增加清理逻辑，防止之前编译失败留下的脏环境
             rm -f JiTuan-*-macOS.dmg
             
             ASSETS=$(echo "$RELEASES_JSON" | jq -r ".[] | select(.tag_name==\"$TAG\") | .assets[].name")
@@ -98,8 +97,8 @@ jobs:
             create-dmg --volname "JiTuan Installer" --window-size 600 400 --icon-size 100 --icon "$APP_NAME" 150 190 --hide-extension "$APP_NAME" --app-drop-link 450 185 "$DMG_NAME" "$APP_DIR"
             
             echo "-> 正在获取上传签名..."
-            UPLOAD_META=$(curl -s -H "PRIVATE-TOKEN: ${ATOMGIT_TOKEN}" "${API_BASE}/${TAG}/upload_url?file_name=${DMG_NAME}")
-            SIGNED_URL=$(echo "$UPLOAD_META" | jq -r '.url' | tr -d '\r')
+            UPLOAD_META=$(curl -s -H "PRIVATE-TOKEN: ${ATOMGIT_TOKEN}" "${API_BASE}/${TAG}/upload_url?file_name=${DMG_NAME}" | tr -d '\r')
+            SIGNED_URL=$(echo "$UPLOAD_META" | jq -r '.url')
             
             if [ "$SIGNED_URL" == "null" ] || [ -z "$SIGNED_URL" ]; then
               echo "❌ 获取 $DMG_NAME 上传地址失败！服务器返回: $UPLOAD_META"
@@ -107,25 +106,23 @@ jobs:
             fi
             
             echo "-> 正在上传 $DMG_NAME 到 AtomGit..."
-            # 【核心修复】不再使用 bash 数组，改为最稳妥的 curl 字符串拼接
-            # 提取除 Content-Type 外的所有 Header (OBS 签名要求严格，通过 -F 传文件)
-            CURL_HEADERS=""
-            while IFS=$'\t' read -r key val; do
-              if [ "$key" != "Content-Type" ]; then
-                CURL_HEADERS="$CURL_HEADERS -H '$key: $val'"
-              fi
-            done < <(echo "$UPLOAD_META" | jq -r '.headers | to_entries[] | "\(.key)\t\(.value)" | tr -d '\r')
             
-            # 用 eval 执行拼接好的字符串
-            UPLOAD_CMD="curl -s -o /dev/null -w '%{http_code}' -X PUT -T '$DMG_NAME' $CURL_HEADERS '$SIGNED_URL'"
-            UPLOAD_RESULT=$(eval $UPLOAD_CMD)
+            # 生成 curl 的临时配置文件
+            TMP_CURL_CONFIG="/tmp/curl_upload_conf.txt"
+            echo "url = \"$SIGNED_URL\"" > "$TMP_CURL_CONFIG"
+            echo "request = \"PUT\"" >> "$TMP_CURL_CONFIG"
+            echo "upload-file = \"$DMG_NAME\"" >> "$TMP_CURL_CONFIG"
+            
+            # 追加 API 返回的 Headers
+            echo "$UPLOAD_META" | jq -r '.headers | to_entries[] | "header = \"\(.key): \(.value)\""' >> "$TMP_CURL_CONFIG"
+            
+            UPLOAD_RESULT=$(curl -s -o /dev/null -w "%{http_code}" -K "$TMP_CURL_CONFIG")
+            rm -f "$TMP_CURL_CONFIG"
             
             if [ "$UPLOAD_RESULT" -eq 200 ] || [ "$UPLOAD_RESULT" -eq 201 ] || [ "$UPLOAD_RESULT" -eq 204 ]; then
               echo "✅ $TAG 的 macOS 版本已成功补全并上传！"
             else
               echo "❌ 上传失败，状态码: $UPLOAD_RESULT"
-              echo "调试信息 (脱敏):"
-              echo "Headers: $CURL_HEADERS"
             fi
           done
           
