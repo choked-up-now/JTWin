@@ -6,7 +6,7 @@
 use eframe::egui;
 use jituan_core::core::ipc::client::IpcClient;
 use jituan_core::core::ipc::protocol::{Command, Event, HashStatus};
-use jituan_core::core::{i18n::I18n, mirror, settings, sys, task, updater, CURRENT_VERSION};
+use jituan_core::core::{CURRENT_VERSION, i18n::I18n, mirror, settings, sys, task, updater};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
@@ -155,12 +155,16 @@ impl eframe::App for JituanApp {
                             self.is_editing_mirrors = true;
                         } else {
                             let _ = mirror::get_mirrors_raw();
-                            let _ = sys::open_in_system(&mirror::get_config_path().to_string_lossy());
+                            let _ =
+                                sys::open_in_system(&mirror::get_config_path().to_string_lossy());
                         }
                     }
 
                     if ui.button("管理自动化规则").clicked() {
-                        let _ = sys::open_in_system(&jituan_core::core::action::ActionManager::get_config_path().to_string_lossy());
+                        let _ = sys::open_in_system(
+                            &jituan_core::core::action::ActionManager::get_config_path()
+                                .to_string_lossy(),
+                        );
                     }
 
                     ui.add_space(15.0);
@@ -232,60 +236,62 @@ impl eframe::App for JituanApp {
                     ui.label("说明：不固定位置请用星号 * 占位。下载时会并发测速并选择最快的源。");
                     ui.separator();
 
-                    egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
-                        let mut to_remove = None;
-                        for (i, m) in self.ui_mirrors.iter_mut().enumerate() {
-                            ui.group(|ui| {
-                                ui.horizontal(|ui| {
-                                    ui.label(format!("序号: {}", i + 1));
-                                    ui.label("名称:");
-                                    ui.text_edit_singleline(&mut m.name);
-                                    if ui.button("删除规则").clicked() {
-                                        to_remove = Some(i);
-                                    }
-                                });
-                                ui.horizontal(|ui| {
-                                    ui.label("原链接:");
-                                    ui.add_sized(
-                                        [450.0, 20.0],
-                                        egui::TextEdit::singleline(&mut m.target)
-                                            .hint_text("例: https://github.com/*"),
-                                    );
-                                });
-                                ui.label("镜像站分支 (点击右侧 + 添加):");
-                                let mut to_remove_mirror = None;
-                                let mut to_add_mirror = false;
-                                let mirror_count = m.mirrors.len();
-                                for j in 0..mirror_count {
+                    egui::ScrollArea::vertical()
+                        .max_height(380.0)
+                        .show(ui, |ui| {
+                            let mut to_remove = None;
+                            for (i, m) in self.ui_mirrors.iter_mut().enumerate() {
+                                ui.group(|ui| {
                                     ui.horizontal(|ui| {
+                                        ui.label(format!("序号: {}", i + 1));
+                                        ui.label("名称:");
+                                        ui.text_edit_singleline(&mut m.name);
+                                        if ui.button("删除规则").clicked() {
+                                            to_remove = Some(i);
+                                        }
+                                    });
+                                    ui.horizontal(|ui| {
+                                        ui.label("原链接:");
                                         ui.add_sized(
+                                            [450.0, 20.0],
+                                            egui::TextEdit::singleline(&mut m.target)
+                                                .hint_text("例: https://github.com/*"),
+                                        );
+                                    });
+                                    ui.label("镜像站分支 (点击右侧 + 添加):");
+                                    let mut to_remove_mirror = None;
+                                    let mut to_add_mirror = false;
+                                    let mirror_count = m.mirrors.len();
+                                    for j in 0..mirror_count {
+                                        ui.horizontal(|ui| {
+                                            ui.add_sized(
                                             [450.0, 20.0],
                                             egui::TextEdit::singleline(&mut m.mirrors[j])
                                                 .hint_text(
                                                     "例: https://ghproxy.net/https://github.com/*",
                                                 ),
                                         );
-                                        if ui.button("+").clicked() {
-                                            to_add_mirror = true;
-                                        }
-                                        if mirror_count > 1 && ui.button("-").clicked() {
-                                            to_remove_mirror = Some(j);
-                                        }
-                                    });
-                                }
-                                if to_add_mirror {
-                                    m.mirrors.push(String::new());
-                                }
-                                if let Some(j) = to_remove_mirror {
-                                    m.mirrors.remove(j);
-                                }
-                            });
-                            ui.add_space(5.0);
-                        }
-                        if let Some(i) = to_remove {
-                            self.ui_mirrors.remove(i);
-                        }
-                    });
+                                            if ui.button("+").clicked() {
+                                                to_add_mirror = true;
+                                            }
+                                            if mirror_count > 1 && ui.button("-").clicked() {
+                                                to_remove_mirror = Some(j);
+                                            }
+                                        });
+                                    }
+                                    if to_add_mirror {
+                                        m.mirrors.push(String::new());
+                                    }
+                                    if let Some(j) = to_remove_mirror {
+                                        m.mirrors.remove(j);
+                                    }
+                                });
+                                ui.add_space(5.0);
+                            }
+                            if let Some(i) = to_remove {
+                                self.ui_mirrors.remove(i);
+                            }
+                        });
 
                     ui.separator();
                     ui.horizontal(|ui| {
@@ -296,20 +302,15 @@ impl eframe::App for JituanApp {
                                 mirrors: vec!["https://".to_string()],
                             });
                         }
-                        ui.with_layout(
-                            egui::Layout::right_to_left(egui::Align::Center),
-                            |ui| {
-                                if ui.button("保存并生效").clicked() {
-                                    if let Ok(json) =
-                                        serde_json::to_string_pretty(&self.ui_mirrors)
-                                    {
-                                        if mirror::save_mirrors(&json).is_ok() {
-                                            self.is_editing_mirrors = false;
-                                        }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.button("保存并生效").clicked() {
+                                if let Ok(json) = serde_json::to_string_pretty(&self.ui_mirrors) {
+                                    if mirror::save_mirrors(&json).is_ok() {
+                                        self.is_editing_mirrors = false;
                                     }
                                 }
-                            },
-                        );
+                            }
+                        });
                     });
                 });
             if !open {
@@ -338,9 +339,7 @@ impl eframe::App for JituanApp {
                         self.is_settings_open = true;
                     }
                     ui.separator();
-                    ui.label(
-                        egui::RichText::new(format!("v{}", CURRENT_VERSION)).weak(),
-                    );
+                    ui.label(egui::RichText::new(format!("v{}", CURRENT_VERSION)).weak());
                     if ui
                         .add(
                             egui::Button::new(self.i18n.t("btn.check_update"))
@@ -354,7 +353,9 @@ impl eframe::App for JituanApp {
                         std::thread::spawn(move || {
                             let rt = tokio::runtime::Runtime::new().unwrap();
                             rt.block_on(async move {
-                                if let Ok(Some((new_ver, url))) = updater::check_update(allow_alpha).await {
+                                if let Ok(Some((new_ver, url))) =
+                                    updater::check_update(allow_alpha).await
+                                {
                                     let mut s = update_state.lock().unwrap();
                                     s.update_available = Some((new_ver, url));
                                 }
@@ -372,10 +373,7 @@ impl eframe::App for JituanApp {
                     .fill(egui::Color32::from_rgb(50, 50, 20))
                     .inner_margin(egui::Margin::same(10.0))
                     .show(ui, |ui| {
-                        ui.colored_label(
-                            egui::Color32::YELLOW,
-                            "正在安装更新并重启，请稍候...",
-                        );
+                        ui.colored_label(egui::Color32::YELLOW, "正在安装更新并重启，请稍候...");
                     });
                 ui.add_space(10.0);
             }
@@ -442,9 +440,7 @@ impl eframe::App for JituanApp {
                             );
                             ui.end_row();
                             if url_res.changed() {
-                                if let Some(filename) =
-                                    task::extract_filename_from_url(&self.url)
-                                {
+                                if let Some(filename) = task::extract_filename_from_url(&self.url) {
                                     self.file_name = filename;
                                 }
                             }
@@ -519,7 +515,8 @@ impl eframe::App for JituanApp {
                     .clicked()
                 {
                     let raw_url = self.url.clone();
-                    if let Err(e) = task::validate_download_url(&raw_url) { // 修改：改为 task::validate_download_url
+                    if let Err(e) = task::validate_download_url(&raw_url) {
+                        // 修改：改为 task::validate_download_url
                         let mut s = self.shared.lock().unwrap();
                         s.fatal = Some(e.to_string());
                         ctx.request_repaint();
@@ -555,7 +552,7 @@ impl eframe::App for JituanApp {
                         let cmd = if let Some(eng) = task::determine_engine(&raw_url) {
                             let mut use_mirror = None;
                             let mut filename = None;
-                            
+
                             if eng == "http" {
                                 use_mirror = Some(self.use_mirror);
                                 filename = Some(self.file_name.clone());
@@ -617,10 +614,7 @@ impl eframe::App for JituanApp {
                     match view.state {
                         TaskUiState::Failed => {
                             ui.horizontal(|ui| {
-                                ui.colored_label(
-                                    egui::Color32::RED,
-                                    self.i18n.t("status.failed"),
-                                );
+                                ui.colored_label(egui::Color32::RED, self.i18n.t("status.failed"));
                                 if let Some(e) = &view.error {
                                     ui.label(egui::RichText::new(e).weak());
                                 }
@@ -645,9 +639,7 @@ impl eframe::App for JituanApp {
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
-                                            if ui
-                                                .button(format!("智能执行 .{}", ext))
-                                                .clicked()
+                                            if ui.button(format!("智能执行 .{}", ext)).clicked()
                                             {
                                                 let _ = self.send(&Command::RunPostAction {
                                                     path: path.clone(),
@@ -657,18 +649,30 @@ impl eframe::App for JituanApp {
                                     );
                                 }
                             });
-                            
+
                             if let Some(ref hash_res) = view.hash_result {
                                 ui.add_space(5.0);
                                 match hash_res {
                                     HashStatus::Verified { algorithm, hash } => {
-                                        ui.colored_label(egui::Color32::GREEN, format!("{} 校验通过: {}", algorithm, hash));
+                                        ui.colored_label(
+                                            egui::Color32::GREEN,
+                                            format!("{} 校验通过: {}", algorithm, hash),
+                                        );
                                     }
                                     HashStatus::Mismatch { expected, actual } => {
-                                        ui.colored_label(egui::Color32::RED, format!("校验失败!\n预期: {}\n实际: {}", expected, actual));
+                                        ui.colored_label(
+                                            egui::Color32::RED,
+                                            format!(
+                                                "校验失败!\n预期: {}\n实际: {}",
+                                                expected, actual
+                                            ),
+                                        );
                                     }
                                     HashStatus::Unsupported { expected, error } => {
-                                        ui.colored_label(egui::Color32::YELLOW, format!("无法校验 {}: {}", expected, error));
+                                        ui.colored_label(
+                                            egui::Color32::YELLOW,
+                                            format!("无法校验 {}: {}", expected, error),
+                                        );
                                     }
                                 }
                             }
@@ -705,7 +709,11 @@ fn apply_event(state: &mut SharedState, ev: Event) -> bool {
                 t.state = TaskUiState::Running;
             }
         }
-        Event::Done { task_id, path, hash_status } => {
+        Event::Done {
+            task_id,
+            path,
+            hash_status,
+        } => {
             let t = state.tasks.entry(task_id).or_default();
             t.progress = 1.0;
             t.state = TaskUiState::Done;
@@ -815,10 +823,9 @@ fn main() -> eframe::Result<()> {
                 let font_path = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc";
 
                 if let Ok(font_data) = std::fs::read(font_path) {
-                    fonts.font_data.insert(
-                        "sys_font".to_owned(),
-                        egui::FontData::from_owned(font_data),
-                    );
+                    fonts
+                        .font_data
+                        .insert("sys_font".to_owned(), egui::FontData::from_owned(font_data));
                     fonts
                         .families
                         .get_mut(&egui::FontFamily::Proportional)
@@ -861,8 +868,7 @@ fn main() -> eframe::Result<()> {
                         Err(_) => break,
                     }
                 }
-                shared_clone.lock().unwrap().fatal =
-                    Some("与主程序连接已断开".to_string());
+                shared_clone.lock().unwrap().fatal = Some("与主程序连接已断开".to_string());
                 ctx_clone.request_repaint();
             });
 

@@ -1,9 +1,9 @@
 // Copyright (C) 2026 choked-up-now
 // SPDX-License-Identifier: AGPL-3.0-only
+use crate::core::sys;
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
-use crate::core::sys;
 
 pub struct I18n {
     pub current_lang: String,
@@ -94,11 +94,11 @@ impl I18n {
     fn scan_languages(&mut self) {
         if let Ok(entries) = fs::read_dir(&self.lang_dir) {
             for entry in entries.flatten() {
-                if let Some(name) = entry.file_name().to_str() {
-                    if name.ends_with(".json") {
-                        let lang = name.replace(".json", "");
-                        self.available_langs.push(lang);
-                    }
+                if let Some(name) = entry.file_name().to_str()
+                    && name.ends_with(".json")
+                {
+                    let lang = name.replace(".json", "");
+                    self.available_langs.push(lang);
                 }
             }
         }
@@ -108,9 +108,9 @@ impl I18n {
         let sys_lang = std::env::var("LANG")
             .or_else(|_| std::env::var("LC_ALL"))
             .unwrap_or_else(|_| "zh-CN".to_string());
-        
+
         let normalized_lang = sys_lang.split('.').next().unwrap_or("").replace('_', "-");
-        
+
         if self.available_langs.contains(&normalized_lang) {
             self.current_lang = normalized_lang;
             return;
@@ -130,10 +130,10 @@ impl I18n {
     fn load_current_language(&mut self) {
         self.translations.clear();
         let path = self.lang_dir.join(format!("{}.json", self.current_lang));
-        if let Ok(content) = fs::read_to_string(path) {
-            if let Ok(dict) = serde_json::from_str::<HashMap<String, String>>(&content) {
-                self.translations = dict;
-            }
+        if let Ok(content) = fs::read_to_string(path)
+            && let Ok(dict) = serde_json::from_str::<HashMap<String, String>>(&content)
+        {
+            self.translations = dict;
         }
     }
 
@@ -143,11 +143,17 @@ impl I18n {
             .cloned()
             .unwrap_or_else(|| key.to_string())
     }
-    
+
     pub fn set_language(&mut self, lang: &str) {
         if self.available_langs.contains(&lang.to_string()) {
             self.current_lang = lang.to_string();
             self.load_current_language();
         }
+    }
+}
+
+impl Default for I18n {
+    fn default() -> Self {
+        Self::new()
     }
 }

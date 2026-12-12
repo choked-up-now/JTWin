@@ -19,7 +19,8 @@ async fn main() -> anyhow::Result<()> {
 
     let result = torrent::download_p2p(&args.url, &save_dir, move |progress, status| {
         reporter_cb.progress(progress, &status);
-    }).await;
+    })
+    .await;
 
     match result {
         Ok(()) => {

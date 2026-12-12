@@ -4,7 +4,7 @@
 pub mod manager;
 
 use crate::core::action::ActionManager;
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use std::path::Path;
 
 pub fn determine_engine(url: &str) -> Option<&'static str> {
@@ -28,13 +28,19 @@ pub fn validate_download_url(url: &str) -> Result<()> {
         let host = domain.split(':').next().unwrap_or("");
 
         let cloud_drives = [
-            ("pan.baidu.com", "百度网盘"), ("aliyundrive.com", "阿里云盘"),
-            ("cloud.189.cn", "天翼云盘"), ("115.com", "115网盘"),
-            ("weiyun.com", "腾讯微云"), ("quark.cn", "夸克网盘"),
+            ("pan.baidu.com", "百度网盘"),
+            ("aliyundrive.com", "阿里云盘"),
+            ("cloud.189.cn", "天翼云盘"),
+            ("115.com", "115网盘"),
+            ("weiyun.com", "腾讯微云"),
+            ("quark.cn", "夸克网盘"),
         ];
         for (cloud_domain, name) in cloud_drives {
             if host.contains(cloud_domain) {
-                bail!("检测到 {} 分享链接。汲湍仅支持 HTTP 直链下载，请使用对应的专用客户端获取真实直链。", name);
+                bail!(
+                    "检测到 {} 分享链接。汲湍仅支持 HTTP 直链下载，请使用对应的专用客户端获取真实直链。",
+                    name
+                );
             }
         }
     }
@@ -62,12 +68,13 @@ fn percent_decode(input: &str) -> String {
     let bytes = input.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let (Ok(h), Ok(l)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
-                result.push((h << 4) | l);
-                i += 3;
-                continue;
-            }
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Ok(h), Ok(l)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2]))
+        {
+            result.push((h << 4) | l);
+            i += 3;
+            continue;
         }
         result.push(bytes[i]);
         i += 1;

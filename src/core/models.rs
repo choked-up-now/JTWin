@@ -13,7 +13,12 @@ pub struct Chunk {
 
 impl Chunk {
     pub fn new(index: usize, start: u64, end: u64) -> Self {
-        Self { index, start, end, is_finished: false }
+        Self {
+            index,
+            start,
+            end,
+            is_finished: false,
+        }
     }
 }
 
@@ -41,7 +46,7 @@ impl Task {
     pub fn new(id: String, url: String, file_path: PathBuf, total_size: u64) -> Self {
         let mut chunks = Vec::new();
         // 采用 4MB 的微块切分，替代原来的按线程数均分
-        let micro_chunk_size = 4 * 1024 * 1024; 
+        let micro_chunk_size = 4 * 1024 * 1024;
         let mut current_start = 0;
         let mut index = 0;
 

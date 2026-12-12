@@ -1,11 +1,11 @@
 // Copyright (C) 2026 choked-up-now
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use crate::core::sys;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
-use crate::core::sys;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct MirrorConfig {
@@ -49,7 +49,7 @@ fn match_wildcard(url: &str, pattern: &str) -> Option<String> {
     if let Some(star_idx) = pattern.find('*') {
         let prefix = &pattern[..star_idx];
         let suffix = &pattern[star_idx + 1..];
-        
+
         if url.starts_with(prefix) && url.ends_with(suffix) {
             let start = prefix.len();
             let end = url.len() - suffix.len();

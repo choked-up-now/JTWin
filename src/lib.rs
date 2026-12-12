@@ -2,16 +2,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 pub mod core {
-    pub mod models;
-    pub mod scheduler;
-    pub mod storage;
-    pub mod i18n;
     pub mod action;
-    pub mod task;
-    pub mod settings;
+    pub mod download;
+    pub mod i18n;
     pub mod ipc;
-    pub mod sys;
     pub mod mirror;
+    pub mod models;
+    pub mod settings;
+    pub mod storage;
+    pub mod sys;
+    pub mod task;
 
     #[cfg(feature = "http-lite")]
     pub mod http_client;

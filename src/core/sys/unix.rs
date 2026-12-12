@@ -1,11 +1,11 @@
 // Copyright (C) 2026 choked-up-now
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use std::path::PathBuf;
-use std::process::{Command, Child, Stdio};
 use std::io::Write;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 // 全局静态变量，用于保存防休眠的子进程句柄
 static SLEEP_CHILD: Mutex<Option<Child>> = Mutex::new(None);
@@ -19,7 +19,9 @@ pub fn get_config_dir() -> PathBuf {
             home
         });
     path.push("jituan");
-    if !path.exists() { let _ = std::fs::create_dir_all(&path); }
+    if !path.exists() {
+        let _ = std::fs::create_dir_all(&path);
+    }
     path
 }
 
@@ -27,16 +29,22 @@ pub fn get_download_dir() -> PathBuf {
     if let Ok(home) = std::env::var("HOME") {
         let mut p = PathBuf::from(home);
         p.push("Downloads");
-        if p.exists() { return p; }
+        if p.exists() {
+            return p;
+        }
     }
     std::env::current_dir().unwrap()
 }
 
 pub fn open_in_system(path: &str) -> std::io::Result<()> {
     #[cfg(target_os = "macos")]
-    { Command::new("open").arg(path).spawn()?; }
+    {
+        Command::new("open").arg(path).spawn()?;
+    }
     #[cfg(target_os = "linux")]
-    { Command::new("xdg-open").arg(path).spawn()?; }
+    {
+        Command::new("xdg-open").arg(path).spawn()?;
+    }
     Ok(())
 }
 
@@ -50,14 +58,22 @@ pub fn prevent_sleep(enable: bool) {
                 .arg("-i")
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
-                .spawn().ok();
+                .spawn()
+                .ok();
 
             #[cfg(target_os = "linux")]
             let child = Command::new("systemd-inhibit")
-                .args(["--what=idle:sleep", "--who=JiTuan", "--why=Downloading", "sleep", "infinity"])
+                .args([
+                    "--what=idle:sleep",
+                    "--who=JiTuan",
+                    "--why=Downloading",
+                    "sleep",
+                    "infinity",
+                ])
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
-                .spawn().ok();
+                .spawn()
+                .ok();
 
             *guard = child;
         }
@@ -85,13 +101,23 @@ pub fn get_free_space(path: &std::path::Path) -> Option<u64> {
 
 pub fn compute_hash(path: &str, algo: &str) -> Result<String, String> {
     let cmd = match algo {
-        "MD5" => "md5sum", "SHA1" => "sha1sum", "SHA256" => "sha256sum", "SHA512" => "sha512sum",
+        "MD5" => "md5sum",
+        "SHA1" => "sha1sum",
+        "SHA256" => "sha256sum",
+        "SHA512" => "sha512sum",
         _ => "sha256sum",
     };
-    let output = Command::new(cmd).arg(path).output().map_err(|e| e.to_string())?;
+    let output = Command::new(cmd)
+        .arg(path)
+        .output()
+        .map_err(|e| e.to_string())?;
     if output.status.success() {
         let stdout_str = String::from_utf8_lossy(&output.stdout);
-        let hash = stdout_str.split_whitespace().next().unwrap_or("").to_lowercase();
+        let hash = stdout_str
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .to_lowercase();
         Ok(hash)
     } else {
         Err(format!("{} 调用失败", cmd))
@@ -101,10 +127,17 @@ pub fn compute_hash(path: &str, algo: &str) -> Result<String, String> {
 pub fn write_log(level: &str, msg: &str) {
     let mut log_path = get_config_dir();
     log_path.push("jituan.log");
-    
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
-    
-    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(log_path) {
+
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log_path)
+    {
         let _ = writeln!(file, "[{}] [{}] {}", now, level, msg);
     }
 }

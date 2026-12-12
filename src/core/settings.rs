@@ -1,10 +1,10 @@
 // Copyright (C) 2026 choked-up-now
 // SPDX-License-Identifier: AGPL-3.0-only
+use crate::core::sys;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
-use crate::core::sys;
 
 #[derive(Serialize, Deserialize, Default, Clone)]
 pub struct AppSettings {

@@ -1,0 +1,60 @@
+name: CI
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Rust Cache
+        uses: swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --all -- --check
+
+      - name: Test (default features)
+        run: cargo test --lib
+
+      - name: Test (cli)
+        run: cargo test --features cli --lib
+
+      - name: Test (http)
+        run: cargo test --features http --lib
+
+      - name: Test (http-lite)
+        run: cargo test --features http-lite --lib
+
+      - name: Test (core binary)
+        run: cargo test --bin jituan -- --nocapture
+
+      - name: Clippy (default features)
+        run: cargo clippy --lib -- -D warnings
+
+      - name: Clippy (cli)
+        run: cargo clippy --features cli --lib -- -D warnings
+
+      - name: Clippy (http)
+        run: cargo clippy --features http --lib -- -D warnings
+
+      - name: Clippy (http-lite)
+        run: cargo clippy --features http-lite --lib -- -D warnings
+
+      - name: Check (core binary)
+        run: cargo check --bin jituan
+
+      - name: Check (feature combination)
+        run: cargo check --features http,http-lite,cli

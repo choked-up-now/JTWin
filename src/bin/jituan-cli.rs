@@ -4,13 +4,17 @@
 use clap::Parser;
 use jituan_core::core::{
     ipc::{client::IpcClient, protocol::Command},
-    sys, task
+    storage, sys, task,
 };
 use std::path::PathBuf;
 use std::time::Duration;
 
 #[derive(Parser, Debug)]
-#[command(name = "汲湍 (jituan-cli)", version, about = "极致轻量多线程下载器 (IPC 客户端版)")]
+#[command(
+    name = "汲湍 (jituan-cli)",
+    version,
+    about = "极致轻量多线程下载器 (IPC 客户端版)"
+)]
 struct Args {
     url: Option<String>,
     #[arg(short, long)]
@@ -26,7 +30,10 @@ fn main() -> anyhow::Result<()> {
 
     let raw_url = match args.url {
         Some(u) => u,
-        None => { eprintln!("错误：请提供下载链接"); return Ok(()); }
+        None => {
+            eprintln!("错误：请提供下载链接");
+            return Ok(());
+        }
     };
 
     let save_dir = match args.output {
@@ -36,9 +43,15 @@ fn main() -> anyhow::Result<()> {
 
     let mut client = IpcClient::connect()?;
 
-    let task_id = format!("cli-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_millis());
+    let task_id = format!(
+        "cli-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_millis()
+    );
     let engine = task::determine_engine(&raw_url).unwrap_or("http");
-    let file_name = task::extract_filename_from_url(&raw_url).unwrap_or_else(|| "download.bin".to_string());
+    let file_name =
+        task::extract_filename_from_url(&raw_url).unwrap_or_else(|| "download.bin".to_string());
 
     let mut use_mirror = None;
     let mut filename = None;
@@ -62,7 +75,7 @@ fn main() -> anyhow::Result<()> {
     println!("汲湍任务已派发给后台引擎，等待下载...");
 
     let file_path = save_dir.join(&file_name);
-    let meta_path = file_path.with_extension("jtdl");
+    let meta_path = storage::meta_path_for(&file_path);
 
     let mut last_pct = -1;
     let mut last_size = 0;
@@ -81,15 +94,24 @@ fn main() -> anyhow::Result<()> {
 
         if let Ok(content) = std::fs::read_to_string(&meta_path) {
             if let Ok(json) = serde_json::from_str::<serde_json::Value>(&content) {
-                let downloaded = json.get("downloaded_bytes").and_then(|v| v.as_u64()).unwrap_or(0);
+                let downloaded = json
+                    .get("downloaded_bytes")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0);
                 let total = json.get("total_size").and_then(|v| v.as_u64()).unwrap_or(1);
 
                 if downloaded != last_size {
                     last_size = downloaded;
                     let pct = (downloaded as f64 / total as f64 * 100.0) as i32;
                     if pct > last_pct {
-                        print!("\r进度: {}% ({:.2}/{:.2} MB)", pct, downloaded as f64/1024.0/1024.0, total as f64/1024.0/1024.0);
-                        use std::io::Write; std::io::stdout().flush().unwrap();
+                        print!(
+                            "\r进度: {}% ({:.2}/{:.2} MB)",
+                            pct,
+                            downloaded as f64 / 1024.0 / 1024.0,
+                            total as f64 / 1024.0 / 1024.0
+                        );
+                        use std::io::Write;
+                        std::io::stdout().flush().unwrap();
                         last_pct = pct;
                     }
                 }
@@ -98,7 +120,9 @@ fn main() -> anyhow::Result<()> {
     }
 
     if args.action && file_path.exists() {
-        let action_cmd = Command::RunPostAction { path: file_path.to_string_lossy().to_string() };
+        let action_cmd = Command::RunPostAction {
+            path: file_path.to_string_lossy().to_string(),
+        };
         client.send(&action_cmd)?;
         println!("已通知后台执行后续动作");
     }

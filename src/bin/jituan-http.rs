@@ -18,7 +18,7 @@ async fn main() -> anyhow::Result<()> {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let args = PluginArgs::parse();
     let reporter = PluginReporter::new(args.task_id.clone());
-    
+
     sys::prevent_sleep(true);
     let result = run_http(&args, &reporter).await;
     sys::prevent_sleep(false);
@@ -48,9 +48,12 @@ async fn run_http(args: &PluginArgs, reporter: &PluginReporter) -> anyhow::Resul
         .user_agent("Mozilla/5.0")
         .build()?;
 
-    let filename = args.filename.clone().unwrap_or_else(|| "download.bin".to_string());
+    let filename = args
+        .filename
+        .clone()
+        .unwrap_or_else(|| "download.bin".to_string());
     let file_path = Path::new(&args.dir).join(&filename);
-    let meta_path = file_path.with_extension("jtdl");
+    let meta_path = storage::meta_path_for(&file_path);
 
     let task_arc: Arc<Mutex<Task>> = if meta_path.exists() {
         match storage::load_task(&meta_path).await {
@@ -132,14 +135,24 @@ async fn create_new_task(
     file_path: &Path,
     task_id: &str,
 ) -> anyhow::Result<Arc<Mutex<Task>>> {
-    let res = client.get(final_url).header("Range", "bytes=0-0").send().await?;
+    let res = client
+        .get(final_url)
+        .header("Range", "bytes=0-0")
+        .send()
+        .await?;
     let total_size = if res.status() == reqwest::StatusCode::PARTIAL_CONTENT {
-        res.headers().get("content-range")
-            .and_then(|v| v.to_str().ok()).and_then(|v| v.split('/').nth(1))
-            .and_then(|v| v.parse::<u64>().ok()).unwrap_or(0)
+        res.headers()
+            .get("content-range")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.split('/').nth(1))
+            .and_then(|v| v.parse::<u64>().ok())
+            .unwrap_or(0)
     } else if res.status() == reqwest::StatusCode::OK {
-        res.headers().get("content-length")
-            .and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0)
+        res.headers()
+            .get("content-length")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse::<u64>().ok())
+            .unwrap_or(0)
     } else {
         0
     };
@@ -165,6 +178,11 @@ async fn create_new_task(
         f.set_len(total_size)?;
     }
 
-    let t = Task::new(task_id.to_string(), final_url.to_string(), file_path.to_path_buf(), total_size);
+    let t = Task::new(
+        task_id.to_string(),
+        final_url.to_string(),
+        file_path.to_path_buf(),
+        total_size,
+    );
     Ok(Arc::new(Mutex::new(t)))
 }

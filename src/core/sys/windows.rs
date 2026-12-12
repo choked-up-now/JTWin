@@ -1,20 +1,20 @@
 // Copyright (C) 2026 choked-up-now
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::Command;
-use std::io::Write;
 use std::time::{SystemTime, UNIX_EPOCH};
-use windows::core::{HSTRING, PCWSTR};
+use windows::Win32::Foundation::HWND;
+use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+use windows::Win32::System::Com::CoTaskMemFree;
+use windows::Win32::System::Power::{ES_CONTINUOUS, ES_SYSTEM_REQUIRED, SetThreadExecutionState};
 use windows::Win32::UI::Shell::{
-    ShellExecuteW, SHGetKnownFolderPath, FOLDERID_Downloads, FOLDERID_RoamingAppData,
-    KNOWN_FOLDER_FLAG,
+    FOLDERID_Downloads, FOLDERID_RoamingAppData, KNOWN_FOLDER_FLAG, SHGetKnownFolderPath,
+    ShellExecuteW,
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-use windows::Win32::System::Com::CoTaskMemFree;
-use windows::Win32::Foundation::HWND;
-use windows::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_SYSTEM_REQUIRED};
-use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+use windows::core::{HSTRING, PCWSTR};
 
 fn get_known_folder(folder_id: &windows::core::GUID, sub_dir: Option<&str>) -> PathBuf {
     unsafe {
@@ -22,7 +22,7 @@ fn get_known_folder(folder_id: &windows::core::GUID, sub_dir: Option<&str>) -> P
         if let Ok(path_ptr) = res {
             let path_str = path_ptr.to_string().unwrap_or_default();
             CoTaskMemFree(Some(path_ptr.0 as _));
-            
+
             let mut path = PathBuf::from(path_str);
             if let Some(sub) = sub_dir {
                 path.push(sub);
@@ -56,14 +56,14 @@ pub fn open_in_system(path: &str) -> std::io::Result<()> {
             PCWSTR::null(),
             SW_SHOWNORMAL,
         );
-        
+
         if ret.0 as isize > 32 {
             Ok(())
         } else {
-            Err(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                format!("ShellExecuteW 失败，错误码: {}", ret.0 as isize),
-            ))
+            Err(std::io::Error::other(format!(
+                "ShellExecuteW 失败，错误码: {}",
+                ret.0 as isize
+            )))
         }
     }
 }
@@ -102,7 +102,12 @@ pub fn compute_hash(path: &str, algo: &str) -> Result<String, String> {
         .map_err(|e| e.to_string())?;
     if output.status.success() {
         let stdout_str = String::from_utf8_lossy(&output.stdout);
-        let hash = stdout_str.lines().nth(1).unwrap_or("").replace(" ", "").to_lowercase();
+        let hash = stdout_str
+            .lines()
+            .nth(1)
+            .unwrap_or("")
+            .replace(" ", "")
+            .to_lowercase();
         Ok(hash)
     } else {
         Err("certutil 调用失败".to_string())
@@ -112,10 +117,17 @@ pub fn compute_hash(path: &str, algo: &str) -> Result<String, String> {
 pub fn write_log(level: &str, msg: &str) {
     let mut log_path = get_config_dir();
     log_path.push("jituan.log");
-    
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
-    
-    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(log_path) {
+
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log_path)
+    {
         let _ = writeln!(file, "[{}] [{}] {}", now, level, msg);
     }
 }

@@ -28,14 +28,27 @@ async fn main() -> anyhow::Result<()> {
     }
 }
 
-async fn run_ftp(url_str: &str, save_dir: &str, reporter: &PluginReporter) -> anyhow::Result<String> {
+async fn run_ftp(
+    url_str: &str,
+    save_dir: &str,
+    reporter: &PluginReporter,
+) -> anyhow::Result<String> {
     let parsed_url = url::Url::parse(url_str)?;
-    let host = parsed_url.host_str().ok_or_else(|| anyhow::anyhow!("FTP URL 缺少主机名"))?;
+    let host = parsed_url
+        .host_str()
+        .ok_or_else(|| anyhow::anyhow!("FTP URL 缺少主机名"))?;
     let port = parsed_url.port().unwrap_or(21);
-    let username = if parsed_url.username().is_empty() { "anonymous" } else { parsed_url.username() };
+    let username = if parsed_url.username().is_empty() {
+        "anonymous"
+    } else {
+        parsed_url.username()
+    };
     let password = parsed_url.password().unwrap_or("anonymous@");
-    
-    let path_segments: Vec<&str> = parsed_url.path_segments().map(|c| c.collect()).unwrap_or_default();
+
+    let path_segments: Vec<&str> = parsed_url
+        .path_segments()
+        .map(|c| c.collect())
+        .unwrap_or_default();
     let filename = path_segments.last().unwrap_or(&"download.bin");
     let remote_path = &parsed_url.path()[1..];
 

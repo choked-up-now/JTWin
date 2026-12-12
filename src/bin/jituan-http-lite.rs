@@ -3,8 +3,7 @@
 
 use clap::Parser;
 use jituan_core::core::{
-    engine_lite,
-    http_client,
+    engine_lite, http_client,
     ipc::plugin::{PluginArgs, PluginReporter},
     models::Task,
     storage, sys, task,
@@ -36,13 +35,16 @@ async fn main() -> anyhow::Result<()> {
 
 async fn run_http(args: &PluginArgs, reporter: &PluginReporter) -> anyhow::Result<String> {
     task::validate_download_url(&args.url)?;
-    
+
     // lite 版本为了极致轻量，不使用 mirror 测速，直接使用原 URL
     let final_url = args.url.clone();
 
-    let filename = args.filename.clone().unwrap_or_else(|| "download.bin".to_string());
+    let filename = args
+        .filename
+        .clone()
+        .unwrap_or_else(|| "download.bin".to_string());
     let file_path = Path::new(&args.dir).join(&filename);
-    let meta_path = file_path.with_extension("jtdl");
+    let meta_path = storage::meta_path_for(&file_path);
 
     let task_arc: Arc<Mutex<Task>> = if meta_path.exists() {
         match storage::load_task(&meta_path).await {
@@ -117,18 +119,26 @@ async fn run_http(args: &PluginArgs, reporter: &PluginReporter) -> anyhow::Resul
     Ok(path_for_done.to_string_lossy().to_string())
 }
 
-async fn create_new_task(url: &str, file_path: &Path, task_id: &str) -> anyhow::Result<Arc<Mutex<Task>>> {
+async fn create_new_task(
+    url: &str,
+    file_path: &Path,
+    task_id: &str,
+) -> anyhow::Result<Arc<Mutex<Task>>> {
     let res = http_client::request("GET", url, Some("bytes=0-0")).await?;
-    
+
     let total_size = if res.status == 206 {
-        res.headers.get("content-range")
+        res.headers
+            .get("content-range")
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.split('/').nth(1))
-            .and_then(|v| v.parse::<u64>().ok()).unwrap_or(0)
+            .and_then(|v| v.parse::<u64>().ok())
+            .unwrap_or(0)
     } else if res.status == 200 {
-        res.headers.get("content-length")
+        res.headers
+            .get("content-length")
             .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.parse::<u64>().ok()).unwrap_or(0)
+            .and_then(|v| v.parse::<u64>().ok())
+            .unwrap_or(0)
     } else {
         0
     };
@@ -154,6 +164,11 @@ async fn create_new_task(url: &str, file_path: &Path, task_id: &str) -> anyhow::
         f.set_len(total_size)?;
     }
 
-    let t = Task::new(task_id.to_string(), url.to_string(), file_path.to_path_buf(), total_size);
+    let t = Task::new(
+        task_id.to_string(),
+        url.to_string(),
+        file_path.to_path_buf(),
+        total_size,
+    );
     Ok(Arc::new(Mutex::new(t)))
 }

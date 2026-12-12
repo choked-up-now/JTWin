@@ -34,7 +34,7 @@ pub async fn download_p2p(
 
     loop {
         let stats = handle.stats();
-        
+
         match stats.state {
             TorrentStatsState::Live => {
                 let total_bytes = stats.total_bytes;
@@ -50,14 +50,19 @@ pub async fn download_p2p(
                 let downloaded = progress_bytes as f32;
                 let progress = downloaded / total;
                 let pct = (progress * 100.0) as i32;
-                
+
                 if let Some(live) = &stats.live {
                     let speed_mbps = live.download_speed.mbps;
                     // 为了防止回调刷屏过快，这里在每次进度百分比增加时再触发
                     if pct > last_pct {
                         progress_callback(
                             progress,
-                            format!("P2P 下载中 | 速度: {:.2} MB/s | {:.2}/{:.2} MB", speed_mbps, downloaded / 1024.0 / 1024.0, total / 1024.0 / 1024.0),
+                            format!(
+                                "P2P 下载中 | 速度: {:.2} MB/s | {:.2}/{:.2} MB",
+                                speed_mbps,
+                                downloaded / 1024.0 / 1024.0,
+                                total / 1024.0 / 1024.0
+                            ),
                         );
                         last_pct = pct;
                     }

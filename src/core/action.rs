@@ -1,9 +1,9 @@
 // Copyright (C) 2026 choked-up-now
 // SPDX-License-Identifier: AGPL-3.0-only
+use crate::core::sys;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use crate::core::sys;
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct ActionRule {
@@ -20,7 +20,7 @@ pub struct ActionManager {
 impl ActionManager {
     pub fn get_config_path() -> PathBuf {
         let path = sys::get_config_dir().join("actions.json");
-        
+
         if !path.exists() {
             let default_json = r#"[
     {
@@ -55,8 +55,12 @@ impl ActionManager {
     }
 
     pub fn trigger_action(&self, file_path: &Path) -> Result<Option<String>, String> {
-        let ext = file_path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-        
+        let ext = file_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_lowercase();
+
         if let Some(rule) = self.rules.iter().find(|r| r.ext == ext) {
             match rule.action.as_str() {
                 "default" => {
@@ -69,12 +73,17 @@ impl ActionManager {
                             return Err(format!("找不到程序: {}，请检查 actions.json 配置", app));
                         }
                         let file_str = file_path.to_string_lossy().to_string();
-                        let dir_str = file_path.parent().unwrap_or(Path::new(".")).to_string_lossy().to_string();
-                        
+                        let dir_str = file_path
+                            .parent()
+                            .unwrap_or(Path::new("."))
+                            .to_string_lossy()
+                            .to_string();
+
                         let mut cmd = Command::new(app);
                         if let Some(args) = &rule.args {
                             for arg in args {
-                                let processed = arg.replace("{file}", &file_str).replace("{dir}", &dir_str);
+                                let processed =
+                                    arg.replace("{file}", &file_str).replace("{dir}", &dir_str);
                                 cmd.arg(processed);
                             }
                         } else {
@@ -91,5 +100,11 @@ impl ActionManager {
         }
         let _ = sys::open_in_system(&file_path.to_string_lossy());
         Ok(None)
+    }
+}
+
+impl Default for ActionManager {
+    fn default() -> Self {
+        Self::new()
     }
 }
